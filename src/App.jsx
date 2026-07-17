@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from "react";
+import React, { createContext, useContext, useState, useMemo, useRef, useEffect } from "react";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import {
@@ -8,7 +8,7 @@ import {
 } from "recharts";
 
 /* ---------- palette ---------- */
-const P = {
+const DARK = {
   bg: "#0F1614",
   panel: "#18211E",
   panel2: "#1E2A26",
@@ -19,17 +19,30 @@ const P = {
   debit: "#FF6B5E",
   accent: "#F5C451",
 };
+const LIGHT = {
+  bg: "#F5F7F6",
+  panel: "#FFFFFF",
+  panel2: "#EEF2F0",
+  line: "#DCE3DF",
+  ink: "#13201B",
+  sub: "#5B6E66",
+  credit: "#1B8F5A",
+  debit: "#D14438",
+  accent: "#B9860B",
+};
+const ThemeCtx = createContext(DARK);
 
-/* ---------- categories ---------- */
+/* ---------- categories (keyword lists mix Indian and global brands/terms so the
+   app works for statements from any country, not just HDFC/India) ---------- */
 const CATS = [
-  { name: "Food & Dining", color: "#FF8A5C", keys: ["swiggy","zomato","dominos","domino","mcdonald","kfc","pizza","restaurant","cafe","biryani","hotel","eatfit","dhaba","food"] },
-  { name: "Groceries", color: "#9CCC65", keys: ["bigbasket","blinkit","zepto","instamart","dmart","d-mart","grofers","grocery","supermarket","kirana","reliance fresh","more retail"] },
-  { name: "Shopping", color: "#CE93D8", keys: ["amazon","flipkart","myntra","ajio","meesho","nykaa","snapdeal","tatacliq","croma","decathlon","ikea","mall","store"] },
-  { name: "Transport & Fuel", color: "#4FC3F7", keys: ["uber","ola","olacabs","rapido","irctc","redbus","makemytrip","goibibo","indigo","air india","metro","fastag","petrol","fuel","hpcl","iocl","bpcl","shell"] },
-  { name: "Bills & Utilities", color: "#FFD54F", keys: ["electricity","msedcl","mseb","bescom","tneb","airtel","jio","vodafone","vi recharge","bsnl","broadband","wifi","dth","tatasky","recharge","billdesk","bbps","gas","water bill","postpaid"] },
-  { name: "Entertainment", color: "#F06292", keys: ["netflix","spotify","hotstar","prime video","bookmyshow","youtube","sonyliv","zee5","gaana","pvr","inox","game"] },
-  { name: "Rent & Housing", color: "#A1887F", keys: ["rent","maintenance","society","nobroker","housing"] },
-  { name: "Health", color: "#4DB6AC", keys: ["pharmacy","apollo","medplus","1mg","pharmeasy","netmeds","hospital","clinic","diagnostic","lab ","practo","medical"] },
+  { name: "Food & Dining", color: "#FF8A5C", keys: ["swiggy","zomato","dominos","domino","mcdonald","kfc","pizza","restaurant","cafe","biryani","hotel","eatfit","dhaba","food","starbucks","subway","burger king","wendy","chipotle","taco bell","doordash","uber eats","ubereats","grubhub","just eat","deliveroo","costa coffee","dunkin","panera","pizza hut","five guys"] },
+  { name: "Groceries", color: "#9CCC65", keys: ["bigbasket","blinkit","zepto","instamart","dmart","d-mart","grofers","grocery","supermarket","kirana","reliance fresh","more retail","walmart","target","costco","whole foods","trader joe","kroger","safeway","tesco","sainsbury","asda","aldi","lidl","morrisons","waitrose"] },
+  { name: "Shopping", color: "#CE93D8", keys: ["amazon","flipkart","myntra","ajio","meesho","nykaa","snapdeal","tatacliq","croma","decathlon","ikea","mall","store","ebay","best buy","etsy","shein","h&m","zara","asos","alibaba","aliexpress","costco wholesale"] },
+  { name: "Transport & Fuel", color: "#4FC3F7", keys: ["uber","ola","olacabs","rapido","irctc","redbus","makemytrip","goibibo","indigo","air india","metro","fastag","petrol","fuel","hpcl","iocl","bpcl","shell","lyft","grab","bolt","gasoline","gas station","exxon","chevron","bp ","delta air","united air","american air","southwest air","ryanair","easyjet","trainline","amtrak","parking"] },
+  { name: "Bills & Utilities", color: "#FFD54F", keys: ["electricity","msedcl","mseb","bescom","tneb","airtel","jio","vodafone","vi recharge","bsnl","broadband","wifi","dth","tatasky","recharge","billdesk","bbps","gas","water bill","postpaid","comcast","xfinity","verizon","t-mobile","tmobile","at&t","spectrum","internet bill","insurance","utility co"] },
+  { name: "Entertainment", color: "#F06292", keys: ["netflix","spotify","hotstar","prime video","bookmyshow","youtube","sonyliv","zee5","gaana","pvr","inox","game","disney+","disney plus","hbo max","hulu","apple music","apple tv","steam","playstation","xbox","cinema","ticketmaster"] },
+  { name: "Rent & Housing", color: "#A1887F", keys: ["rent","maintenance","society","nobroker","housing","landlord","apartments","property mgmt"] },
+  { name: "Health", color: "#4DB6AC", keys: ["pharmacy","apollo","medplus","1mg","pharmeasy","netmeds","hospital","clinic","diagnostic","lab ","practo","medical","cvs pharmacy","walgreens","boots","dental","doctor","urgent care","optometry"] },
   { name: "Investments", color: "#7986CB", keys: [
       "zerodha","groww","upstox","angel one","angelone","angel broking","icici direct","icicidirect","hdfc sec","hdfc securities",
       "kotak securities","motilal oswal","sharekhan","5paisa","paytm money","indmoney","kite","upstox sec",
@@ -40,18 +53,19 @@ const CATS = [
       "tata mutual","kotak mutual","invesco mutual","mirae asset","quant mutual","edelweiss mutual",
       "bandhan mutual","canara robeco","ppfas","parag parikh","nse clearing","bse clearing","clearing corp",
       "demat","cdsl","nsdl","stock broker","equity invest","bonds","govt securities","gsec",
-      "hsl sec","hsl securities"," hsl ","net pi to"
+      "hsl sec","hsl securities"," hsl ","net pi to",
+      "vanguard","fidelity","schwab","etrade","e*trade","robinhood","coinbase","binance","401k","ira contribution","brokerage"
   ] },
-  { name: "EMI & Loans", color: "#E57373", keys: ["emi","loan","bajaj fin","hdfc loan","repayment","lending"] },
-  { name: "ATM / Cash", color: "#B0BEC5", keys: ["atm","cash wdl","cwd","cash withdrawal","self chq","cheque"] },
-  { name: "Fees & Charges", color: "#FF7043", keys: ["charges","chrg","fee","gst","penalty","amc","sms chg","min bal"] },
+  { name: "EMI & Loans", color: "#E57373", keys: ["emi","loan","bajaj fin","hdfc loan","repayment","lending","mortgage","installment"] },
+  { name: "ATM / Cash", color: "#B0BEC5", keys: ["atm","cash wdl","cwd","cash withdrawal","self chq","cheque","check dep"] },
+  { name: "Fees & Charges", color: "#FF7043", keys: ["charges","chrg","fee","gst","penalty","amc","sms chg","min bal","service charge","overdraft","nsf fee","late fee","maintenance fee","atm fee","foreign transaction fee","annual fee"] },
   { name: "Transfers", color: "#90A4AE", keys: [] },
   { name: "Other", color: "#78909C", keys: [] },
 ];
 const CREDIT_CATS = [
-  { name: "Salary", color: "#3ECF8E", keys: ["salary","sal cr","payroll","wages"] },
+  { name: "Salary", color: "#3ECF8E", keys: ["salary","sal cr","payroll","wages","direct deposit","direct dep"] },
   { name: "Interest", color: "#7986CB", keys: ["interest","int.cr","int cr"] },
-  { name: "Refund / Cashback", color: "#F5C451", keys: ["refund","cashback","reversal","rev-"] },
+  { name: "Refund / Cashback", color: "#F5C451", keys: ["refund","cashback","reversal","rev-","chargeback"] },
   { name: "Money Received", color: "#4FC3F7", keys: [] },
 ];
 const catColor = (n) => (CATS.find((c) => c.name === n) || {}).color || "#78909C";
@@ -95,7 +109,7 @@ function categorize(desc, isCredit) {
     return "Money Received";
   }
   for (const c of CATS) if (c.keys.length && c.keys.some((k) => d.includes(k))) return c.name;
-  if (/upi|imps|neft|rtgs|paytm|phonepe|gpay|google pay|to transfer|trf/.test(d)) return "Transfers";
+  if (/upi|imps|neft|rtgs|paytm|phonepe|gpay|google pay|to transfer|trf|wire transfer|\bach\b|swift|sepa|\beft\b|zelle|venmo|cash app|cashapp|paypal|e-transfer|etransfer/.test(d)) return "Transfers";
   return "Other";
 }
 
@@ -103,7 +117,7 @@ function categorize(desc, isCredit) {
 function merchantOf(desc) {
   if (!desc) return "Unknown";
   const parts = desc.split(/[\/|@\-]+/).map((s) => s.trim()).filter(Boolean);
-  const junk = /^(upi|imps|neft|rtgs|mmt|p2p|p2m|cr|dr|payment|pay|to|from|ref|txn|utr|okaxis|okhdfcbank|oksbi|okicici|ybl|paytm|apl|axl|ibl)$/i;
+  const junk = /^(upi|imps|neft|rtgs|mmt|p2p|p2m|cr|dr|payment|pay|to|from|ref|txn|utr|okaxis|okhdfcbank|oksbi|okicici|ybl|paytm|apl|axl|ibl|ach|wire|swift|sepa|eft|zelle|venmo|paypal|cashapp)$/i;
   let best = "";
   for (const p of parts) {
     const clean = p.replace(/[0-9]/g, "").trim();
@@ -114,10 +128,10 @@ function merchantOf(desc) {
 
 /* ---------- parsing helpers ---------- */
 const H = {
-  date: ["date","txn date","transaction date","value date","tran date","post date","value dt","txn dt"],
-  desc: ["description","narration","particulars","details","remarks","transaction details","transaction remarks","narrative"],
-  debit: ["debit","withdrawal","withdrawal amt","withdrawal amount","debit amount","dr amount","dr","withdrawals"],
-  credit: ["credit","deposit","deposit amt","deposit amount","credit amount","cr amount","cr","deposits"],
+  date: ["date","txn date","transaction date","value date","tran date","post date","posting date","value dt","txn dt"],
+  desc: ["description","narration","particulars","details","remarks","transaction details","transaction remarks","narrative","payee","memo"],
+  debit: ["debit","withdrawal","withdrawal amt","withdrawal amount","debit amount","dr amount","dr","withdrawals","paid out","money out"],
+  credit: ["credit","deposit","deposit amt","deposit amount","credit amount","cr amount","cr","deposits","paid in","money in"],
   amount: ["amount","transaction amount","amount (inr)","amt"],
   type: ["type","dr/cr","cr/dr","transaction type","dr / cr"],
   balance: ["balance","closing balance","available balance","running balance"],
@@ -125,10 +139,35 @@ const H = {
 const norm = (s) => String(s || "").toLowerCase().replace(/[.\s_]+/g, " ").trim();
 const matchHeader = (cell, list) => { const n = norm(cell); return list.some((h) => n === h || n.startsWith(h)); };
 
+/* ---------- currency detection (statement content wins; otherwise guess from browser locale) ---------- */
+const CURRENCIES = [
+  { symbol: "₹", locale: "en-IN", re: /₹|\brs\.?\b|\binr\b/i },
+  { symbol: "$", locale: "en-US", re: /\$|\busd\b/ },
+  { symbol: "€", locale: "de-DE", re: /€|\beur\b/i },
+  { symbol: "£", locale: "en-GB", re: /£|\bgbp\b/i },
+  { symbol: "¥", locale: "ja-JP", re: /¥|\bjpy\b/i },
+  { symbol: "A$", locale: "en-AU", re: /\baud\b/i },
+  { symbol: "C$", locale: "en-CA", re: /\bcad\b/i },
+];
+function defaultCurrency() {
+  const loc = (typeof navigator !== "undefined" && navigator.language || "en-US").toLowerCase();
+  if (loc.includes("-in")) return CURRENCIES[0];
+  if (loc.includes("-gb") || loc.includes("-uk")) return CURRENCIES[3];
+  if (loc.includes("-jp")) return CURRENCIES[4];
+  if (loc.includes("-au")) return CURRENCIES[5];
+  if (loc.includes("-ca")) return CURRENCIES[6];
+  if (/^(de|fr|es|it|nl|pt|ie|fi|gr|be|at)\b/.test(loc)) return CURRENCIES[2];
+  return CURRENCIES[1];
+}
+function detectCurrency(sampleText) {
+  for (const c of CURRENCIES) if (c.re.test(sampleText)) return c;
+  return defaultCurrency();
+}
+
 function toNumber(v) {
   if (v === null || v === undefined || v === "") return null;
   if (typeof v === "number") return v;
-  let s = String(v).replace(/[₹,\s]/g, "").replace(/(cr|dr)\.?$/i, "");
+  let s = String(v).replace(/[₹$€£¥,\s]/g, "").replace(/(cr|dr)\.?$/i, "");
   if (/^\(.*\)$/.test(s)) s = "-" + s.slice(1, -1);
   const n = parseFloat(s);
   return isNaN(n) ? null : n;
@@ -204,7 +243,8 @@ function buildTxns(rows) {
   }
   if (!txns.length) return { error: "Found the headers but no readable transaction rows. Check that the file isn't password-protected or empty." };
   txns.sort((a, b) => a.date - b.date);
-  return { txns };
+  const sample = rows.slice(0, 25).map((r) => (r || []).join(" ")).join(" ");
+  return { txns, currency: detectCurrency(sample) };
 }
 
 /* ---------- PDF support (pdf.js from CDN) ---------- */
@@ -240,6 +280,11 @@ async function parsePdf(arrayBuffer, password) {
   const rawRows = [];
   let colX = null; // x positions of Withdrawal / Deposit column headers
   let sawAnyText = false;
+  let textSample = ""; // first chunk of extracted text, used only for currency detection
+
+  // Footer/legal boilerplate varies by bank and country, but these phrases are
+  // common across most bank statement templates worldwide (not just HDFC/India).
+  const FOOTER_RE = /statement summary|opening balance|closing bal(ance)?\b|generated (on|by)|registered office|regd\.?\s*office|corporate office|customer care|toll[- ]free|ombudsman|page \d+|\bbank\b.*(limited|ltd\.?|n\.a\.?|plc|corporation|house)\b|contents of this statement|the address on this statement|state account branch|account branch\s*:|gstn\s*:|\bifsc\b|\bswift\s*code\b|member fdic|copyright|all rights reserved|address\s*:|total\s|dr count|cr count/i;
 
   for (let p = 1; p <= pdf.numPages; p++) {
     const page = await pdf.getPage(p);
@@ -249,6 +294,7 @@ async function parsePdf(arrayBuffer, password) {
       const str = String(it.str || "").trim();
       if (!str) continue;
       sawAnyText = true;
+      if (textSample.length < 4000) textSample += " " + str;
       const y = Math.round(it.transform[5] / 3) * 3;
       (lines[y] = lines[y] || []).push({ str, x: it.transform[4] });
     }
@@ -268,7 +314,7 @@ async function parsePdf(arrayBuffer, password) {
         continue;
       }
       if (RE_DATE.test(toks[0].str)) inFooter = false;
-      if (/statement summary|opening balance|closing bal(ance)?\b|generated (on|by)|registered office|page \d+|hdfc bank (limited|house)|contents of this statement|the address on this statement|state account branch|account branch\s*:|gstn\s*:|address\s*:|total\s|dr count|cr count/i.test(low)) { inFooter = true; continue; }
+      if (FOOTER_RE.test(low)) { inFooter = true; continue; }
       if (inFooter) continue;
 
       if (RE_DATE.test(toks[0].str)) {
@@ -345,7 +391,7 @@ async function parsePdf(arrayBuffer, password) {
 
   if (!txns.length) return { error: "Opened the PDF but couldn't find transaction rows in it. Try downloading the statement from NetBanking as Delimited (CSV) or Excel instead — those always work." };
   txns.sort((a, b) => a.date - b.date);
-  return { txns };
+  return { txns, currency: detectCurrency(textSample) };
 }
 
 /* ---------- sample data ---------- */
@@ -399,24 +445,36 @@ function sampleTxns() {
 }
 
 /* ---------- formatting ---------- */
-const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
-const inr2 = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmt = (n, dec) => "₹" + (dec ? inr2.format(n) : inr.format(n));
-const dfmt = (d) => d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 
 /* ---------- small UI atoms ---------- */
-const Card = ({ children, style }) => (
-  <div style={{ background: P.panel, border: `1px solid ${P.line}`, borderRadius: 14, padding: 18, ...style }}>{children}</div>
-);
-const Label = ({ children }) => (
-  <div style={{ fontSize: 11, letterSpacing: "0.14em", textTransform: "uppercase", color: P.sub, fontFamily: "'IBM Plex Mono', monospace" }}>{children}</div>
-);
+const Card = ({ children, style }) => {
+  const P = useContext(ThemeCtx);
+  const b = `1px solid ${P.line}`;
+  return <div style={{ background: P.panel, borderTop: b, borderRight: b, borderBottom: b, borderLeft: b, borderRadius: 14, padding: 18, ...style }}>{children}</div>;
+};
+const Label = ({ children }) => {
+  const P = useContext(ThemeCtx);
+  return <div style={{ fontSize: 11, letterSpacing: "0.14em", textTransform: "uppercase", color: P.sub, fontFamily: "'IBM Plex Mono', monospace" }}>{children}</div>;
+};
 
 /* ================================================================ */
 export default function BankStatementAnalyzer() {
+  const [themeMode, setThemeMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem("ledgerlens-theme");
+      if (saved === "light" || saved === "dark") return saved;
+    } catch { /* localStorage unavailable — fall back to system preference */ }
+    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  });
+  useEffect(() => {
+    try { localStorage.setItem("ledgerlens-theme", themeMode); } catch { /* ignore */ }
+  }, [themeMode]);
+  const P = themeMode === "light" ? LIGHT : DARK;
+
   const [txns, setTxns] = useState(null);
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -424,66 +482,181 @@ export default function BankStatementAnalyzer() {
   const [sortBy, setSortBy] = useState("date-desc");
   const [exportOpen, setExportOpen] = useState(false);
   const [exportScope, setExportScope] = useState("filtered");
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [fbOpen, setFbOpen] = useState(false);
+  const [fbMsg, setFbMsg] = useState("");
+  const [fbEmail, setFbEmail] = useState("");
+  const [fbHoneypot, setFbHoneypot] = useState("");
+  const [fbStatus, setFbStatus] = useState(""); // "" | "sending" | "sent" | "error"
+  const [fbError, setFbError] = useState("");
   const [drag, setDrag] = useState(false);
   const [pwdNeeded, setPwdNeeded] = useState(false);
   const [pwdWrong, setPwdWrong] = useState(false);
   const [pwd, setPwd] = useState("");
-  const pdfBufRef = useRef(null);
+  const [currency, setCurrency] = useState(defaultCurrency());
   const inputRef = useRef(null);
+  const addMoreRef = useRef(null);
 
-  async function tryPdf(password) {
-    setLoading(true); setError(""); setPwdWrong(false);
-    try {
-      // pdf.js consumes the buffer, so always pass a fresh copy
-      const res = await parsePdf(pdfBufRef.current.slice(0), password);
-      setLoading(false);
-      if (res.needPassword) { setPwdNeeded(true); setPwdWrong(res.wrong); return; }
-      if (res.error) { setPwdNeeded(false); setError(res.error); return; }
-      setPwdNeeded(false); setPwd("");
-      setTxns(res.txns); setCatFilter(null); setSearch(""); setTypeFilter("all");
-    } catch (e) {
-      setLoading(false); setPwdNeeded(false);
-      setError("Couldn't read this PDF. Try downloading the statement from NetBanking as Delimited (CSV) or Excel instead.");
-    }
-  }
+  const numFmt0 = useMemo(() => new Intl.NumberFormat(currency.locale, { maximumFractionDigits: 0 }), [currency]);
+  const numFmt2 = useMemo(() => new Intl.NumberFormat(currency.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [currency]);
+  const fmt = (n, dec) => currency.symbol + (dec ? numFmt2.format(n) : numFmt0.format(n));
+  const dfmt = (d) => d.toLocaleDateString(currency.locale, { day: "2-digit", month: "short" });
 
-  /* ----- file handling ----- */
-  function handleFile(file) {
-    if (!file) return;
-    setError(""); setLoading(true); setFileName(file.name);
-    const ext = file.name.split(".").pop().toLowerCase();
-    const finish = (rows) => {
-      const res = buildTxns(rows);
-      setLoading(false);
-      if (res.error) { setError(res.error); return; }
-      setTxns(res.txns); setCatFilter(null); setSearch(""); setTypeFilter("all");
-    };
-    if (ext === "csv" || ext === "txt") {
+  const pwdResolveRef = useRef(null);
+  const [pwdFileLabel, setPwdFileLabel] = useState("");
+  const [pwdSkippable, setPwdSkippable] = useState(false);
+
+  function parseCsvFile(file) {
+    return new Promise((resolve, reject) => {
       Papa.parse(file, {
         skipEmptyLines: true,
-        complete: (out) => finish(out.data),
-        error: () => { setLoading(false); setError("Couldn't read this CSV file."); },
+        complete: (out) => resolve(out.data),
+        error: () => reject(new Error("csv")),
       });
-    } else if (ext === "xlsx" || ext === "xls") {
+    });
+  }
+
+  function parseExcelFile(file) {
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
           const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array", cellDates: true });
           const ws = wb.Sheets[wb.SheetNames[0]];
-          finish(XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" }));
-        } catch { setLoading(false); setError("Couldn't read this Excel file. If it's password-protected, remove the password and try again."); }
+          resolve(XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" }));
+        } catch (err) { reject(err); }
       };
-      reader.onerror = () => { setLoading(false); setError("Couldn't read the file."); };
+      reader.onerror = () => reject(new Error("read"));
       reader.readAsArrayBuffer(file);
-    } else if (ext === "pdf") {
-      const reader = new FileReader();
-      reader.onload = (e) => { pdfBufRef.current = e.target.result; tryPdf(""); };
-      reader.onerror = () => { setLoading(false); setError("Couldn't read the file."); };
-      reader.readAsArrayBuffer(file);
-    } else {
-      setLoading(false);
-      setError("Unsupported file type. Upload a .csv, .xls or .xlsx statement.");
+    });
+  }
+
+  function waitForPassword(fileLabel, wrong, skippable) {
+    return new Promise((resolve) => {
+      setLoading(false); // reveal the password prompt (it's gated behind !loading)
+      setPwdNeeded(true); setPwdWrong(wrong); setPwd(""); setPwdFileLabel(fileLabel); setPwdSkippable(skippable);
+      pwdResolveRef.current = (val) => { setLoading(true); resolve(val); };
+    });
+  }
+
+  async function parsePdfInteractive(file, fileLabel, skippable) {
+    const buf = await file.arrayBuffer();
+    let password = "";
+    let wrong = false;
+    while (true) {
+      let res;
+      try {
+        res = await parsePdf(buf.slice(0), password); // pdf.js consumes the buffer, so always pass a fresh copy
+      } catch {
+        return { error: "Couldn't read this PDF. Try downloading the statement as CSV or Excel instead." };
+      }
+      if (res.needPassword) {
+        password = await waitForPassword(fileLabel, wrong, skippable);
+        if (password === null) return { error: "Skipped (no password provided)." };
+        wrong = false;
+        continue;
+      }
+      setPwdNeeded(false);
+      return res;
     }
+  }
+
+  function dedupeExact(list) {
+    // Only collapses byte-for-byte identical rows (e.g. the exact same file
+    // uploaded twice by mistake). Deliberately does NOT do fuzzy/"looks similar"
+    // matching across files — real transactions can legitimately share the same
+    // date, merchant and amount (e.g. two equal SIP installments), and a financial
+    // tool must never silently guess-and-drop real money-moving rows.
+    const seen = new Set();
+    const out = [];
+    for (const t of list) {
+      // Balance is a running-total snapshot, so two genuinely different transactions
+      // (even same date/desc/amount, e.g. repeated SIP debits after ref-number
+      // stripping) will virtually never share the post-transaction balance too.
+      const key = t.date.toISOString().slice(0, 10) + "|" + t.desc + "|" + t.amount + "|" + t.type + "|" + (t.balance ?? "");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(t);
+    }
+    return out;
+  }
+
+  /* ----- file handling (supports multiple files, merged into one dataset) ----- */
+  async function processFiles(fileList, appendMode) {
+    const files = Array.from(fileList || []).filter((f) => f);
+    if (!files.length) return;
+    setError(""); setWarning(""); setLoading(true);
+
+    const accumulated = appendMode && txns ? txns.map((t) => ({ ...t })) : [];
+    let detectedCurrency = appendMode ? currency : null;
+    const failed = [];
+    const fileRanges = [];
+    if (accumulated.length) {
+      const times = accumulated.map((t) => +t.date);
+      fileRanges.push({ name: fileName || "already-loaded statement", from: Math.min(...times), to: Math.max(...times) });
+    }
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const label = files.length > 1 ? `${file.name} (${i + 1} of ${files.length})` : file.name;
+      setFileName(label);
+      const ext = file.name.split(".").pop().toLowerCase();
+      try {
+        let res;
+        if (ext === "csv" || ext === "txt") {
+          res = buildTxns(await parseCsvFile(file));
+        } else if (ext === "xlsx" || ext === "xls") {
+          res = buildTxns(await parseExcelFile(file));
+        } else if (ext === "pdf") {
+          res = await parsePdfInteractive(file, file.name, files.length > 1);
+        } else {
+          res = { error: "Unsupported file type." };
+        }
+        if (res.error) { failed.push(`${file.name}: ${res.error}`); continue; }
+        accumulated.push(...res.txns);
+        if (res.txns.length) {
+          const times = res.txns.map((t) => +t.date);
+          fileRanges.push({ name: file.name, from: Math.min(...times), to: Math.max(...times) });
+        }
+        if (res.currency && !detectedCurrency) detectedCurrency = res.currency;
+      } catch {
+        failed.push(`${file.name}: couldn't be read.`);
+      }
+    }
+
+    setPwdNeeded(false); setPwd("");
+    // Only worth deduping when genuinely combining multiple sources — a plain
+    // single-file upload has no cross-file duplication risk, and some banks'
+    // PDF narrations strip long reference numbers, which can make distinct
+    // same-day/same-amount transactions look identical within one file alone.
+    const isMerging = files.length > 1 || (appendMode && !!txns);
+    const deduped = (isMerging ? dedupeExact(accumulated) : accumulated).sort((a, b) => a.date - b.date);
+    deduped.forEach((t, idx) => { t.id = idx; });
+    setLoading(false);
+
+    if (!deduped.length) {
+      setError(failed.length ? failed.join(" · ") : "No transactions found.");
+      return;
+    }
+
+    let overlapNote = "";
+    for (let a = 0; a < fileRanges.length && !overlapNote; a++) {
+      for (let b = a + 1; b < fileRanges.length; b++) {
+        if (fileRanges[a].from <= fileRanges[b].to && fileRanges[b].from <= fileRanges[a].to) {
+          overlapNote = `"${fileRanges[a].name}" and "${fileRanges[b].name}" cover overlapping dates — if they're the same statement in two formats, check the transaction table for duplicates (they weren't auto-merged, to avoid hiding real transactions).`;
+          break;
+        }
+      }
+    }
+
+    setFileName(files.length > 1 || (appendMode && txns) ? `${appendMode && txns ? "multiple" : files.length} statements merged` : files[0].name);
+    setTxns(deduped);
+    setCurrency(detectedCurrency || defaultCurrency());
+    setCatFilter(null); setSearch(""); setTypeFilter("all");
+    const msgs = [];
+    if (failed.length) msgs.push(`Some files had issues and were skipped: ${failed.join(" · ")}`);
+    if (overlapNote) msgs.push(overlapNote);
+    setWarning(msgs.join(" "));
   }
 
   /* ----- derived data ----- */
@@ -548,7 +721,7 @@ export default function BankStatementAnalyzer() {
     }
 
     return { totalCr, totalDr, net: totalCr - totalDr, catData, creditData, balanceSeries, repeatPayments, dayData, topMerch, biggest, avgDaily, from, to, count: txns.length, drCount: debits.length, crCount: credits.length, invest };
-  }, [txns]);
+  }, [txns, currency]);
 
   const visible = useMemo(() => {
     if (!txns) return [];
@@ -573,7 +746,7 @@ export default function BankStatementAnalyzer() {
   function exportRows(scope) {
     const source = scope === "filtered" ? visible : txns;
     return source.map((t) => ({
-      Date: t.date.toLocaleDateString("en-IN"), Description: t.desc, Type: t.type,
+      Date: t.date.toLocaleDateString(currency.locale), Description: t.desc, Type: t.type,
       Amount: t.amount, Category: t.category, Merchant: t.merchant,
     }));
   }
@@ -617,8 +790,26 @@ export default function BankStatementAnalyzer() {
     setExportOpen(false);
   }
 
+  async function submitFeedback() {
+    if (!fbMsg.trim() || fbStatus === "sending") return;
+    setFbStatus("sending"); setFbError("");
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: fbMsg, email: fbEmail, honeypot: fbHoneypot }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't send feedback.");
+      setFbStatus("sent"); setFbMsg(""); setFbEmail("");
+    } catch (e) {
+      setFbStatus("error"); setFbError(e.message || "Couldn't send feedback.");
+    }
+  }
+
   /* ================= RENDER ================= */
   return (
+    <ThemeCtx.Provider value={P}>
     <div style={{ minHeight: "100vh", background: P.bg, color: P.ink, fontFamily: "'Space Grotesk', system-ui, sans-serif" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
@@ -637,15 +828,91 @@ export default function BankStatementAnalyzer() {
 
       <div style={{ maxWidth: 1080, margin: "0 auto", padding: "28px 16px 60px" }}>
         {/* header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 20 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
           <div>
             <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: P.accent, letterSpacing: "0.2em" }}>LEDGER LENS</div>
             <h1 style={{ margin: "4px 0 0", fontSize: 26, fontWeight: 700 }}>Statement report</h1>
           </div>
-          {txns && (
+          <div style={{ display: "flex", gap: 8, alignItems: "center", position: "relative" }}>
+            <div style={{ position: "relative" }}>
+              <button className="chip" onClick={() => { setAboutOpen((v) => !v); setFbOpen(false); }}>ℹ︎ about</button>
+              {aboutOpen && (
+                <Card style={{ position: "absolute", top: "calc(100% + 8px)", left: 0, zIndex: 20, width: 300, padding: 14 }}>
+                  <Label>what this does</Label>
+                  <ul style={{ margin: "8px 0 0", padding: "0 0 0 18px", fontSize: 13, lineHeight: 1.6 }}>
+                    <li>Parses CSV, Excel and PDF (incl. password-protected) bank statements from most banks, in most currencies</li>
+                    <li>Auto-categorizes spending &amp; income, editable per row</li>
+                    <li>Spending/income breakdowns, daily activity, balance trend, repeat-payment detection, top merchants, investments</li>
+                    <li>Upload multiple statements at once — merged into one report</li>
+                    <li>Export to CSV, Excel or PDF — all rows or just the filtered ones</li>
+                    <li>Light/dark theme, and everything runs locally in your browser</li>
+                  </ul>
+                  <div style={{ marginTop: 10, fontSize: 12, color: P.sub }}>🔒 Nothing is uploaded or stored — all parsing happens on your device.</div>
+                  <button className="chip" style={{ marginTop: 10 }} onClick={() => setAboutOpen(false)}>close</button>
+                </Card>
+              )}
+            </div>
+            <button className="chip" title={themeMode === "light" ? "Switch to dark theme" : "Switch to light theme"}
+              onClick={() => setThemeMode((m) => (m === "light" ? "dark" : "light"))}>
+              {themeMode === "light" ? "☀︎ light" : "☾ dark"}
+            </button>
+            <button className="chip" onClick={() => { setFbOpen((v) => !v); setAboutOpen(false); setFbStatus(""); setFbError(""); }}>💬 feedback</button>
+
+            {fbOpen && (
+              <Card style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 20, width: 280, padding: 14 }}>
+                <Label>send feedback</Label>
+                {fbStatus === "sent" ? (
+                  <div style={{ marginTop: 10, fontSize: 13 }}>
+                    <div style={{ color: P.credit, fontWeight: 600 }}>Thanks — sent!</div>
+                    <button className="chip" style={{ marginTop: 10 }} onClick={() => setFbOpen(false)}>close</button>
+                  </div>
+                ) : (
+                  <>
+                    <textarea
+                      value={fbMsg}
+                      onChange={(e) => setFbMsg(e.target.value)}
+                      placeholder="Bug, idea, anything…"
+                      rows={4}
+                      maxLength={4000}
+                      style={{ marginTop: 8, width: "100%", background: P.panel2, border: `1px solid ${P.line}`, borderRadius: 8, color: P.ink, padding: "8px 10px", fontSize: 13, fontFamily: "inherit", resize: "vertical" }}
+                    />
+                    <input
+                      type="email"
+                      value={fbEmail}
+                      onChange={(e) => setFbEmail(e.target.value)}
+                      placeholder="Email (optional)"
+                      style={{ marginTop: 8, width: "100%", background: P.panel2, border: `1px solid ${P.line}`, borderRadius: 8, color: P.ink, padding: "8px 10px", fontSize: 13 }}
+                    />
+                    {/* honeypot — hidden from real users, bots tend to fill every field */}
+                    <input
+                      type="text"
+                      value={fbHoneypot}
+                      onChange={(e) => setFbHoneypot(e.target.value)}
+                      tabIndex={-1}
+                      autoComplete="off"
+                      aria-hidden="true"
+                      style={{ position: "absolute", left: "-9999px", width: 1, height: 1 }}
+                    />
+                    {fbStatus === "error" && <div style={{ color: P.debit, fontSize: 12, marginTop: 6 }}>{fbError}</div>}
+                    <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                      <button className="chip on" style={{ padding: "8px 18px" }} disabled={!fbMsg.trim() || fbStatus === "sending"}
+                        onClick={submitFeedback}>
+                        {fbStatus === "sending" ? "sending…" : "send"}
+                      </button>
+                      <button className="chip" onClick={() => setFbOpen(false)}>cancel</button>
+                    </div>
+                  </>
+                )}
+              </Card>
+            )}
+
+            {txns && (
             <div style={{ display: "flex", gap: 8, position: "relative" }}>
+              <button className="chip" onClick={() => addMoreRef.current && addMoreRef.current.click()}>+ add statement</button>
+              <input ref={addMoreRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" multiple style={{ display: "none" }}
+                onChange={(e) => processFiles(e.target.files, true)} />
               <button className="chip" onClick={() => setExportOpen((v) => !v)}>↓ export</button>
-              <button className="chip" onClick={() => { setTxns(null); setFileName(""); setError(""); }}>new file</button>
+              <button className="chip" onClick={() => { setTxns(null); setFileName(""); setError(""); setWarning(""); }}>new file</button>
 
               {exportOpen && (
                 <Card style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 10, width: 240, padding: 14 }}>
@@ -667,16 +934,52 @@ export default function BankStatementAnalyzer() {
                 </Card>
               )}
             </div>
-          )}
+            )}
+          </div>
         </div>
+        <div style={{ color: P.sub, fontSize: 12, marginBottom: 20 }}>🔒 Runs 100% in your browser — nothing is ever uploaded or stored.</div>
 
         {/* ---------- UPLOAD SCREEN ---------- */}
+        {/* password / loading / error overlays — always available, not just on the
+            initial upload screen, since "add statement" can trigger them too */}
+        {loading && <div style={{ marginBottom: 14, color: P.sub }}>Reading {fileName}…</div>}
+
+        {pwdNeeded && !loading && (
+          <Card style={{ marginBottom: 14, borderColor: P.accent }}>
+            <div style={{ fontWeight: 600 }}>🔒 {pwdFileLabel} is password-protected</div>
+            <div style={{ color: P.sub, fontSize: 13, marginTop: 4 }}>
+              Enter the statement's PDF password — many banks set this to a combination of your name/account number and date of birth; check the email or app notification that sent you the statement. The password stays on your device.
+            </div>
+            {pwdWrong && <div style={{ color: P.debit, fontSize: 13, marginTop: 6 }}>That password didn't work — double check it and try again.</div>}
+            <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+              <input
+                type="password"
+                value={pwd}
+                onChange={(e) => setPwd(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && pwd && pwdResolveRef.current) pwdResolveRef.current(pwd); }}
+                placeholder="PDF password"
+                autoFocus
+                style={{ background: P.panel2, border: `1px solid ${P.line}`, borderRadius: 8, color: P.ink, padding: "8px 12px", fontSize: 14, flex: 1, minWidth: 180 }}
+              />
+              <button className="chip on" style={{ padding: "8px 18px" }} onClick={() => pwd && pwdResolveRef.current && pwdResolveRef.current(pwd)}>unlock</button>
+              {pwdSkippable && <button className="chip" onClick={() => pwdResolveRef.current && pwdResolveRef.current(null)}>skip this file</button>}
+            </div>
+          </Card>
+        )}
+
+        {error && (
+          <Card style={{ marginBottom: 14, borderColor: P.debit }}>
+            <div style={{ color: P.debit, fontWeight: 600 }}>Couldn't process the file</div>
+            <div style={{ color: P.sub, marginTop: 4, fontSize: 14 }}>{error}</div>
+          </Card>
+        )}
+
         {!txns && (
           <div>
             <div
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
               onDragLeave={() => setDrag(false)}
-              onDrop={(e) => { e.preventDefault(); setDrag(false); handleFile(e.dataTransfer.files[0]); }}
+              onDrop={(e) => { e.preventDefault(); setDrag(false); processFiles(e.dataTransfer.files, false); }}
               onClick={() => inputRef.current && inputRef.current.click()}
               style={{
                 border: `2px dashed ${drag ? P.accent : P.line}`, borderRadius: 18, padding: "56px 24px",
@@ -684,53 +987,23 @@ export default function BankStatementAnalyzer() {
               }}
             >
               <div style={{ fontSize: 40 }}>🏦</div>
-              <div style={{ fontSize: 18, fontWeight: 600, marginTop: 8 }}>Drop your bank statement here</div>
+              <div style={{ fontSize: 18, fontWeight: 600, marginTop: 8 }}>Drop your bank statement(s) here</div>
               <div style={{ color: P.sub, marginTop: 6, fontSize: 14 }}>
                 Supports <b style={{ color: P.ink }}>PDF</b> (including password-protected ones), <b style={{ color: P.ink }}>CSV</b> and{" "}
-                <b style={{ color: P.ink }}>Excel</b> (.xls / .xlsx) statements — HDFC and most other banks.<br />
-                Everything runs in your browser; your statement and password never leave your device.
+                <b style={{ color: P.ink }}>Excel</b> (.xls / .xlsx) statements from most banks, in most currencies.<br />
+                You can select multiple files at once — they'll be merged into one report.<br />
+                Everything runs in your browser; nothing is uploaded, and your statement and password never leave your device.
               </div>
               <div style={{ marginTop: 16 }}>
-                <span className="chip on">choose file</span>
+                <span className="chip on">choose file(s)</span>
               </div>
-              <input ref={inputRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" style={{ display: "none" }}
-                onChange={(e) => handleFile(e.target.files[0])} />
+              <input ref={inputRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" multiple style={{ display: "none" }}
+                onChange={(e) => processFiles(e.target.files, false)} />
             </div>
-
-            {loading && <div style={{ marginTop: 14, color: P.sub }}>Reading {fileName}…</div>}
-
-            {pwdNeeded && !loading && (
-              <Card style={{ marginTop: 14, borderColor: P.accent }}>
-                <div style={{ fontWeight: 600 }}>🔒 This PDF is password-protected</div>
-                <div style={{ color: P.sub, fontSize: 13, marginTop: 4 }}>
-                  Enter the statement password — it's the one mentioned in HDFC's email (usually a combination of your name/customer ID and date of birth). The password stays on your device.
-                </div>
-                {pwdWrong && <div style={{ color: P.debit, fontSize: 13, marginTop: 6 }}>That password didn't work — check the exact format in HDFC's email and try again.</div>}
-                <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-                  <input
-                    type="password"
-                    value={pwd}
-                    onChange={(e) => setPwd(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter" && pwd) tryPdf(pwd); }}
-                    placeholder="PDF password"
-                    autoFocus
-                    style={{ background: P.panel2, border: `1px solid ${P.line}`, borderRadius: 8, color: P.ink, padding: "8px 12px", fontSize: 14, flex: 1, minWidth: 180 }}
-                  />
-                  <button className="chip on" style={{ padding: "8px 18px" }} onClick={() => pwd && tryPdf(pwd)}>unlock</button>
-                </div>
-              </Card>
-            )}
-
-            {error && (
-              <Card style={{ marginTop: 14, borderColor: P.debit }}>
-                <div style={{ color: P.debit, fontWeight: 600 }}>Couldn't process the file</div>
-                <div style={{ color: P.sub, marginTop: 4, fontSize: 14 }}>{error}</div>
-              </Card>
-            )}
 
             <div style={{ textAlign: "center", marginTop: 22, color: P.sub, fontSize: 13 }}>
               No file handy?{" "}
-              <button className="chip" onClick={() => setTxns(sampleTxns())}>try with sample data</button>
+              <button className="chip" onClick={() => { setTxns(sampleTxns()); setCurrency(CURRENCIES[0]); setFileName(""); setCatFilter(null); setSearch(""); setTypeFilter("all"); }}>try with sample data</button>
             </div>
           </div>
         )}
@@ -739,8 +1012,15 @@ export default function BankStatementAnalyzer() {
         {txns && stats && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ color: P.sub, fontSize: 13, fontFamily: "'IBM Plex Mono', monospace" }}>
-              {fileName || "sample data"} · {stats.from.toLocaleDateString("en-IN")} → {stats.to.toLocaleDateString("en-IN")} · {stats.count} transactions
+              {fileName || "sample data"} · {stats.from.toLocaleDateString(currency.locale)} → {stats.to.toLocaleDateString(currency.locale)} · {stats.count} transactions
             </div>
+
+            {warning && (
+              <Card style={{ borderColor: P.accent, display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
+                <div style={{ fontSize: 13 }}>⚠ {warning}</div>
+                <button className="chip" onClick={() => setWarning("")}>dismiss</button>
+              </Card>
+            )}
 
             {/* money flow signature bar */}
             <Card>
@@ -936,7 +1216,7 @@ export default function BankStatementAnalyzer() {
                 <Label>repeat payments — same merchant, charged more than once</Label>
                 <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
                   {stats.repeatPayments.map((m) => (
-                    <div key={m.name + m.count} style={{ display: "grid", gridTemplateColumns: "minmax(90px,1fr) auto auto", gap: 10, alignItems: "center", fontSize: 13 }}>
+                    <div key={m.name + m.count + m.total} style={{ display: "grid", gridTemplateColumns: "minmax(90px,1fr) auto auto", gap: 10, alignItems: "center", fontSize: 13 }}>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {m.name} <span style={{ color: P.sub, fontSize: 11 }}>({m.category})</span>
                       </span>
@@ -994,5 +1274,6 @@ export default function BankStatementAnalyzer() {
         )}
       </div>
     </div>
+    </ThemeCtx.Provider>
   );
 }
