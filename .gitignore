@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# secrets (GITHUB_TOKEN etc.) — never commit these
+.env
+.env.*
+!.env.example
+
 # real bank statements used for local testing — never commit these
 /data
 

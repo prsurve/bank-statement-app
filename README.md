@@ -3,11 +3,15 @@
 A browser-only bank statement analyzer. Drop in a CSV, Excel, or PDF (including
 password-protected) bank statement and get spending/income categorization,
 trends, and repeat-payment detection — no server, no upload, everything runs
-client-side.
+client-side. Also supports multiple statements at once (merged into one report),
+light/dark theme, and a feedback form.
 
 ## Features
 
 - Parses CSV, `.xls`/`.xlsx`, and PDF (including password-protected) statements
+  from most banks, auto-detecting currency
+- Upload multiple statements at once (or add more later) — merged into one
+  report, with an honest warning (not silent merging) if date ranges overlap
 - Auto-categorizes transactions (spending categories + income sources) with
   manual override per row
 - Money flow, spending breakdown, income breakdown, daily activity, balance
@@ -15,31 +19,63 @@ client-side.
 - Search/filter/sort the transaction table
 - Export to CSV, Excel, or PDF — either the full statement or just the
   currently filtered rows
+- Light/dark theme toggle (persisted locally)
+- In-app feedback form that files a GitHub issue (see setup below)
 
 ## Development
 
 ```bash
 npm install
-npm run dev      # start dev server
+npm run dev      # start dev server (frontend only — see below for /api)
 npm run build    # production build to dist/
 npm run preview  # preview the production build locally
 npm run lint     # oxlint
 ```
 
-## Deploying (Vercel / Netlify)
+`npm run dev` only serves the frontend; the feedback form's `/api/feedback`
+endpoint is a Vercel serverless function and won't respond under plain `vite
+dev`. To test it locally, use `vercel dev` instead (needs a `.env.local` — see
+below) or just verify the UI without submitting.
 
-This is a static Vite SPA — no environment variables or backend needed.
+## Deploying (Vercel)
+
+This is a Vite SPA with one serverless function (`api/feedback.js`).
 
 - **Build command:** `npm run build`
 - **Output directory:** `dist`
+- Vercel auto-detects both the Vite frontend and the `/api` function; no extra
+  config file is required.
 
-Both platforms auto-detect this via the Vite framework preset; no extra config
-file is required.
+### Feedback form setup (optional)
+
+The feedback form posts to `api/feedback.js`, which creates a GitHub issue.
+This needs a token and target repo, set as **environment variables in the
+Vercel project settings** (Settings → Environment Variables) — never commit
+real values:
+
+- `GITHUB_TOKEN` — a GitHub personal access token (a fine-grained token scoped
+  to just the target repo, with **Issues: Read & Write** permission, is
+  enough — no broader access needed).
+- `GITHUB_REPO` — the target repo as `owner/repo`.
+
+See `.env.example` for the local-dev equivalent (copy to `.env.local`, used by
+`vercel dev`). If these aren't set, the form fails gracefully with an error
+message rather than crashing.
+
+### Deploying to Netlify instead
+
+Netlify uses a different serverless function convention
+(`netlify/functions/*.js` with a different handler signature) — `api/feedback.js`
+as written is Vercel-specific. The rest of the app (static Vite build) deploys
+to Netlify without changes; only the feedback function would need porting.
 
 ## Notes
 
 - PDF parsing loads `pdf.js` from a CDN (`cdnjs.cloudflare.com`) at runtime —
   the deployed site needs outbound access to that host for PDF uploads to
   work. CSV/Excel parsing has no such dependency.
-- All parsing (CSV/Excel/PDF) and exporting happens in the browser; statement
-  files and PDF passwords are never sent anywhere.
+- All statement parsing and exporting happens in the browser; statement files
+  and PDF passwords are never sent anywhere. The one exception is the
+  feedback form, which — only when you explicitly submit it — sends your
+  typed message (and optional email) to `api/feedback.js` to file a GitHub
+  issue.
