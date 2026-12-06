@@ -21,8 +21,8 @@ export default function SummaryCards({ stats, fmt, excludeNonSpend, setExcludeNo
       <div className="grid-cards">
         {[
           { l: "total credited", v: fmt(stats.totalCr), c: P.credit, s: `${stats.crCount} txns` },
-          { l: "total debited", v: fmt(stats.totalDr), c: P.debit, s: excludeNonSpend ? `${stats.drCount} txns · excl. ${fmt(stats.excludedDr)} transfers & investments` : `${stats.drCount} txns` },
-          { l: "net for period", v: (stats.net >= 0 ? "+" : "−") + fmt(Math.abs(stats.net)), c: stats.net >= 0 ? P.credit : P.debit, s: (stats.net >= 0 ? "you saved" : "spent over income") + (excludeNonSpend ? " (excl. transfers & investments)" : "") },
+          { l: "total debited", v: fmt(stats.totalDr), c: P.debit, s: excludeNonSpend ? `${stats.drCount} txns · excl. ${fmt(stats.excludedDr)} transfers, investments & card bills` : `${stats.drCount} txns` },
+          { l: "net for period", v: (stats.net >= 0 ? "+" : "−") + fmt(Math.abs(stats.net)), c: stats.net >= 0 ? P.credit : P.debit, s: (stats.net >= 0 ? "you saved" : "spent over income") + (excludeNonSpend ? " (excl. transfers, investments & card bills)" : "") },
           { l: "avg daily spend", v: fmt(Math.round(stats.avgDaily)), c: P.ink, s: "on active days" },
         ].map((k) => (
           <Card key={k.l}>
@@ -35,7 +35,7 @@ export default function SummaryCards({ stats, fmt, excludeNonSpend, setExcludeNo
 
       <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: P.sub, cursor: "pointer", fontFamily: MONO }}>
         <input type="checkbox" checked={excludeNonSpend} onChange={(e) => setExcludeNonSpend(e.target.checked)} />
-        Exclude transfers &amp; investments from spending
+        Exclude transfers, investments &amp; card bills from spending
       </label>
 
       {stats.biggest && (

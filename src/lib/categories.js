@@ -1,6 +1,8 @@
 /* ---------- categories (keyword lists mix Indian and global brands/terms so the
    app works for statements from any country, not just HDFC/India) ---------- */
 export const CATS = [
+  // first, so card-bill payments are never mistaken for generic bills or shopping
+  { name: "Credit Card Bill", color: "#9575CD", keys: ["cred","cc payment","credit card","creditcard","card bill","hdfc card","icici card","sbi card","axis card","amex","american express"] },
   { name: "Food & Dining", color: "#FF8A5C", keys: ["swiggy","zomato","dominos","domino","mcdonald","kfc","pizza","restaurant","cafe","biryani","hotel","eatfit","dhaba","food","starbucks","subway","burger king","wendy","chipotle","taco bell","doordash","uber eats","ubereats","grubhub","just eat","deliveroo","costa coffee","dunkin","panera","pizza hut","five guys"] },
   { name: "Groceries", color: "#9CCC65", keys: ["bigbasket","blinkit","zepto","zeptomarketplace","instamart","dmart","d-mart","grofers","grocery","supermarket","kirana","reliance fresh","more retail","walmart","target","costco","whole foods","trader joe","kroger","safeway","tesco","sainsbury","asda","aldi","lidl","morrisons","waitrose"] },
   { name: "Shopping", color: "#CE93D8", keys: ["amazon","flipkart","myntra","ajio","meesho","nykaa","snapdeal","tatacliq","croma","decathlon","ikea","mall","store","ebay","best buy","etsy","shein","h&m","zara","asos","alibaba","aliexpress","costco wholesale"] },
@@ -63,12 +65,15 @@ export function investKind(desc) {
   return "Other Investment";
 }
 
+const CARD_BILLDESK = /billdesk.*\bcard|\bcard.*billdesk/;
+
 export function categorize(desc, isCredit) {
   const d = (desc || "").toLowerCase();
   if (isCredit) {
     for (const c of CREDIT_CATS) if (c.re && c.re.test(d)) return c.name;
     return "Money Received";
   }
+  if (CARD_BILLDESK.test(d)) return "Credit Card Bill"; // "BILLDESK ... CARD" style payments
   for (const c of CATS) if (c.re && c.re.test(d)) return c.name;
   if (TRANSFER_RE.test(d)) return "Transfers";
   return "Other";

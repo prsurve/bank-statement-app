@@ -35,7 +35,7 @@ export default function Header({
                   <li>Spending/income breakdowns, daily &amp; monthly activity, month-over-month, balance trend, top merchants, investments</li>
                   <li>Detects subscriptions and recurring charges, with estimated next charge and yearly cost</li>
                   <li>Optional monthly category budgets and remembered category rules (stored only in this browser)</li>
-                  <li>Honest spending totals: transfers &amp; investments can be left out</li>
+                  <li>Honest spending totals: transfers, investments &amp; card bills can be left out</li>
                   <li>Upload multiple statements at once — merged into one report</li>
                   <li>Export to CSV, Excel or PDF (with a summary page) — all rows or just the filtered ones</li>
                   <li>Light/dark theme, and everything runs locally in your browser</li>

@@ -2,8 +2,8 @@ import { investKind } from "./categories.js";
 import { dateKey, monthKey } from "./dates.js";
 import { detectSubscriptions } from "./subscriptions.js";
 
-/** Categories that move money around rather than spend it. */
-export const NON_SPEND_CATS = ["Transfers", "Investments"];
+/** Categories that move money around rather than spend it (card bills are paid for the purchases already counted). */
+export const NON_SPEND_CATS = ["Transfers", "Investments", "Credit Card Bill"];
 
 /* ---------- repeat-payment detection (same merchant, similar amount, 2+ times) ---------- */
 export function findRepeatPayments(debits) {
