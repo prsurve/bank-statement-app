@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Card, Label, MONO, useTheme } from "../theme.jsx";
 import { CATS } from "../lib/categories.js";
 
-const BUDGET_CATS = CATS.filter((c) => c.name !== "Transfers" && c.name !== "Credit Card Bill");
+const BUDGET_CATS = CATS.filter((c) => !["Transfers", "Credit Card Bill", "Reversed", "Foreign remittance (LRS)", "TCS (claimable)"].includes(c.name));
 
 export default function Budgets({ progress, budgets, setBudget, monthLabel, fmt }) {
   const P = useTheme();

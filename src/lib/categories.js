@@ -1,6 +1,7 @@
 import { isInvestmentNarration } from "./invest-in.js";
 import { isCardBillNarration, isCardCreditNarration } from "./cards-in.js";
 import { parseUpi } from "./upi-in.js";
+import { classifyForex, FX_CAT, TCS_CAT } from "./forex-in.js";
 
 /* ---------- categories (keyword lists mix Indian and global brands/terms so the
    app works for statements from any country, not just HDFC/India) ---------- */
@@ -13,6 +14,9 @@ export const CATS = [
   // first, so card-bill payments are never mistaken for generic bills or shopping
   // no keyword list: card bill payments are decided by the detector in cards-in.js
   { name: "Credit Card Bill", color: "#9575CD", keys: [] },
+  // LRS remittances and the TCS charged on them: decided by forex-in.js, kept out of everyday spending
+  { name: FX_CAT, color: "#26A69A", keys: [] },
+  { name: TCS_CAT, color: "#80CBC4", keys: [] },
   // second, ahead of the keyword categories, so a BillDesk payment to an investment platform is never read as a utility bill
   // no keyword list: investments are decided by the structured detector in invest-in.js
   { name: "Investments", color: "#7986CB", keys: [] },
@@ -80,6 +84,7 @@ export function categorize(desc, isCredit) {
   for (const c of CATS) {
     if (c.name === "Credit Card Bill") { if (isCardBillNarration(d)) return c.name; continue; }
     if (c.name === "Investments") { if (isInvestmentNarration(d, "debit")) return c.name; continue; }
+    if (c.name === FX_CAT || c.name === TCS_CAT) { const fx = classifyForex(d, "debit"); if (fx && ((fx.kind === "tcs") === (c.name === TCS_CAT))) return c.name; continue; }
     if (c.re && c.re.test(text)) return c.name;
   }
   if (u) {

@@ -3,7 +3,7 @@ import { detectSubscriptions } from "./subscriptions.js";
 
 /** Categories that move money around rather than spend it. Card bills are handled separately: they pay for
     purchases that are counted when they happen, so they are shown as their own segment and left out of spending by default. */
-export const NON_SPEND_CATS = ["Transfers", "Investments"];
+export const NON_SPEND_CATS = ["Transfers", "Investments", "Foreign remittance (LRS)", "TCS (claimable)"];
 export const CARD_BILL_CAT = "Credit Card Bill";
 export const REVERSED_CAT = "Reversed"; // a debit and the credit that undid it: neither is spending or income
 

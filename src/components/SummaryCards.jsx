@@ -4,7 +4,7 @@ import { catColor } from "../lib/categories.js";
 export default function SummaryCards({ stats, fmt, excludeNonSpend, setExcludeNonSpend, countCardBills, setCountCardBills, cardStatementsLoaded, spendMode, setSpendMode }) {
   const P = useTheme();
   const cardColor = catColor("Credit Card Bill");
-  const parts = [excludeNonSpend && "transfers & investments", !countCardBills && stats.cardBills > 0 && "card bills"].filter(Boolean).join(", ");
+  const parts = [excludeNonSpend && "transfers, investments & foreign remittances", !countCardBills && stats.cardBills > 0 && "card bills"].filter(Boolean).join(", ");
   const exclNote = stats.excludedDr > 0 && parts ? ` · excl. ${fmt(stats.excludedDr)} (${parts})` : "";
   const total = stats.grossCr + stats.grossDr;
   return (
