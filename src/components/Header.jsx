@@ -34,6 +34,7 @@ export default function Header({
                   <li>Auto-categorizes spending &amp; income, editable per row</li>
                   <li>Spending/income breakdowns, daily &amp; monthly activity, month-over-month, balance trend, top merchants, investments</li>
                   <li>“Compare months” tab (when the data spans 2+ months): designed for Indian statements, in ₹. Month, quarter and FY comparisons, UPI / SIP / NACH / utilities / rent insights, festive months and an old-regime tax organizer</li>
+                  <li>Investments: SIPs (paid, missed, bounced, step-ups), broker deposits and payouts, IPOs, NPS, PPF, gold and more, detected for Indian brokers, fund houses and platforms</li>
                   <li>Detects subscriptions and recurring charges, with estimated next charge and yearly cost</li>
                   <li>Optional monthly category budgets and remembered category rules (stored only in this browser)</li>
                   <li>Honest spending totals: transfers, investments &amp; card bills can be left out</li>

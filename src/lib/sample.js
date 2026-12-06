@@ -49,6 +49,14 @@ export function sampleTxns() {
   dr(10, 11, "BILLDESK MSEDCL ELECTRICITY BILL", 2860);
   // cash
   dr(8, 8, "ATM WDL MG ROAD", 5000); dr(9, 10, "ATM WDL MG ROAD", 5000); dr(10, 24, "ATM WDL MG ROAD", 10000); dr(11, 3, "ATM WDL MG ROAD", 5000);
+  // investments beyond SIPs: a Groww SIP through a gateway, broker money, an IPO, a dividend
+  for (const m of [8, 9, 10, 11]) dr(m, 8, `RAZORPAY ${"GROWW SIP"} ${ref++}`, 2000);
+  for (const m of [9, 10, 11]) dr(m, 14, upi("KUVERA", "OKAXIS"), 1500); // recurring UPI to an MF platform: inferred SIP, asks to confirm
+  dr(9, 8, upi("ZERODHA BROKING", "OKAXIS", "funds add"), 10000);
+  cr(10, 20, "NEFT CR-ZERODHA BROKING LTD-PAYOUT", 6000);
+  dr(10, 12, upi("ZERODHA BROKING", "OKAXIS", "ipo asba mandate"), 15000);
+  cr(10, 17, "UPI/CR/7001/ZERODHA BROKING/OKAXIS/ipo refund unblock", 15000);
+  cr(11, 14, "ACH C- NIPPON INDIA MF-IDCW DIVIDEND", 420);
   // tax-saving items
   dr(8, 20, upi("PPF SBI", "OKSBI"), 5000);
   dr(9, 15, "ACH D- STAR HEALTH INSURANCE", 18200);

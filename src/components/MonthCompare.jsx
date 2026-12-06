@@ -40,9 +40,9 @@ function DivergingBar({ delta, max }) {
 
 const sel = (P) => ({ background: P.panel2, border: `1px solid ${P.line}`, borderRadius: 8, color: P.ink, padding: "6px 8px", fontSize: 13 });
 
-export default function MonthCompare({ txns, settings, setSettings, onMarkRent, setCategory, dfmt }) {
+export default function MonthCompare({ txns, invest, settings, setSettings, onMarkRent, setCategory, dfmt }) {
   const P = useTheme();
-  const { alignSalary, excludeCardBills, homeLoanPrincipal } = settings;
+  const { alignSalary, excludeCardBills, excludeInvestments = true, homeLoanPrincipal } = settings;
   const [mode, setMode] = useState("month");
   const [pickA, setPickA] = useState(null);
   const [pickB, setPickB] = useState(null);
@@ -66,12 +66,12 @@ export default function MonthCompare({ txns, settings, setSettings, onMarkRent, 
   })();
 
   const result = useMemo(
-    () => (pair ? compareMonths(pair[0], pair[1], { all: txns, excludeCardBills, alignSalary, salary }) : null),
+    () => (pair ? compareMonths(pair[0], pair[1], { all: txns, excludeCardBills, excludeInvestments, alignSalary, salary, invest }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pair && pair[0].key + pair[0].label, pair && pair[1].key + pair[1].label, txns, excludeCardBills, alignSalary, salary],
+    [pair && pair[0].key + pair[0].label, pair && pair[1].key + pair[1].label, txns, excludeCardBills, excludeInvestments, alignSalary, salary, invest],
   );
 
-  const matrix = useMemo(() => (months.length >= 3 ? monthMatrix(txns, { excludeCardBills, alignSalary }) : null), [txns, months.length, excludeCardBills, alignSalary]);
+  const matrix = useMemo(() => (months.length >= 3 ? monthMatrix(txns, { excludeCardBills, excludeInvestments, alignSalary }) : null), [txns, months.length, excludeCardBills, excludeInvestments, alignSalary]);
   const fys = useMemo(() => groupByFY(txns), [txns]);
   const [fySel, setFySel] = useState(null);
   const fyStart = fySel ?? fys[fys.length - 1].startYear;
@@ -118,6 +118,10 @@ export default function MonthCompare({ txns, settings, setSettings, onMarkRent, 
         <label style={{ cursor: "pointer", display: "flex", gap: 6, alignItems: "center" }}>
           <input type="checkbox" checked={excludeCardBills} onChange={(e) => setSetting("excludeCardBills", e.target.checked)} />
           Leave credit card bills out of spending
+        </label>
+        <label style={{ cursor: "pointer", display: "flex", gap: 6, alignItems: "center" }}>
+          <input type="checkbox" checked={excludeInvestments} onChange={(e) => setSetting("excludeInvestments", e.target.checked)} />
+          Leave investments out of spending, and investment returns out of income
         </label>
       </div>
       <div style={{ marginTop: 8, fontSize: 11, color: P.sub }}>{NOTE}</div>

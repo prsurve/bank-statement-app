@@ -42,6 +42,17 @@ light/dark theme, and a feedback form.
   (organizer only, not tax advice, old regime). Export categories × months as CSV
   or Excel (Indian number format); the PDF gains a comparison page and an FY tax page.
   The festival dates (2024-2028) are approximate and only tag whole months.
+- **Investments (India):** a structured detector (`src/lib/invest-in.js`) replaces the old
+  keyword lists. It knows brokers, MF platforms, intermediaries (ICCL / BSE StAR MF,
+  NSCCL, MFU, CAMS, KFintech), every SEBI-registered AMC, and NPS / PPF / SSY / gold /
+  FD-RD / bonds / P2P / US stocks. It tells SIPs (NACH mandate to an MF route, or the same
+  platform with a similar amount on a similar day in 2+ consecutive months) from broker
+  deposits, lumpsum purchases, IPO applications (with refunds linked), dividends,
+  redemptions and bounces (with the return charge). The dashboard shows invested /
+  returned / net, by type and platform, a SIP calendar (paid, missed, bounced, step-ups,
+  stopped), broker cash flow and an IPO tracker. Low-confidence guesses show a "confirm"
+  chip that creates a remembered rule. Investment money out is left out of spending and
+  investment returns out of income (shown separately), controlled by the same toggles.
 - **Remembered category rules:** change a row's category and choose "Always" to
   apply it to every matching merchant now and on future uploads; manage them
   from the "rules" chip (stored in this browser)
@@ -122,3 +133,28 @@ to Netlify without changes; only the feedback function would need porting.
   issue only when `FEEDBACK_REPO_PRIVATE=true`.
 - `vercel.json` sets a strict Content-Security-Policy and other security
   headers. `npm run preview` applies the same headers locally.
+
+## Adding an investment platform
+
+Platforms are data. To teach the detector a new broker, fund house or product, add one
+entry to `REGISTRY` in `src/lib/invest-platforms-in.js`:
+
+```js
+broker("acme_sec", "Acme Securities", ["acme securities", "acme broking"]),     // a broker
+mfp("fundx", "FundX", ["fundx"]),                                              // an MF platform
+amc("zeta_amc", "Zeta Mutual Fund", ["zeta"]),                                 // a fund house
+other("acme_gold", "Acme Gold", "gold", ["acme gold"]),                        // NPS / PPF / gold / FD / bonds ...
+```
+
+- Aliases become word-boundary regexes (`acme` never matches inside another word, and
+  spaces / dots / hyphens between words are allowed). Add custom RegExps through the
+  `patterns` argument when a name needs context (for example "kite" or "coin" only count next
+  to "zerodha").
+- A fund-house brand only counts when followed by a fund-house word ("mutual fund", "mf",
+  "amc", "asset management"). "HDFC" alone is a bank.
+- Put more specific entries before generic ones (Zerodha Coin before Zerodha). Within the
+  same kind the first match wins; AMC beats MF platform beats broker.
+- Payment gateways (BillDesk, Razorpay, Cashfree, PayU, Digio) are listed with `gateway: true`
+  and only count when a platform also appears in the narration.
+- Add a test in `src/lib/__tests__/invest-in.test.js`, and a "must not match" case if the
+  new name could appear in ordinary words.

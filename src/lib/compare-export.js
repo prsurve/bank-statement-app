@@ -7,8 +7,8 @@ const INR_GROUPED = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 })
 export const INDIAN_EXCEL_FORMAT = "[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0";
 
 /** Categories as rows, months as columns, plus in / spending / net rows. */
-export function matrixRows(txns, { excludeCardBills = true, alignSalary = true, numeric = false } = {}) {
-  const m = monthMatrix(txns, { excludeCardBills, alignSalary });
+export function matrixRows(txns, { excludeCardBills = true, excludeInvestments = true, alignSalary = true, numeric = false } = {}) {
+  const m = monthMatrix(txns, { excludeCardBills, excludeInvestments, alignSalary });
   const cell = (n) => (numeric ? Math.round(n) : (n < 0 ? "-" : "") + INR_GROUPED.format(Math.abs(Math.round(n))));
   const head = ["Category", ...m.months.map((x) => x.label + (x.festive.length ? ` (${x.festive.join("/")})` : "") + (x.isPartial ? " (partial)" : "")), "Total"];
   const rows = m.rows.map((r) => [r.category, ...r.values.map(cell), cell(r.total)]);
@@ -41,19 +41,19 @@ const pct = (c) => (c.isNew ? "new" : `${c.pct >= 0 ? "+" : ""}${c.pct.toFixed(0
 // the PDF font only prints plain ASCII; arrows and the rupee sign in insight text need translating
 const ascii = (s) => s.replace(/₹/g, "INR ").replace(/→/g, "->").replace(/−/g, "-").replace(/INR\s+INR/g, "INR");
 
-export function buildIndiaPdfData(txns, { excludeCardBills = true, alignSalary = true, homeLoanPrincipal = 0 } = {}) {
+export function buildIndiaPdfData(txns, { excludeCardBills = true, excludeInvestments = true, alignSalary = true, homeLoanPrincipal = 0 } = {}) {
   const months = groupByMonth(txns);
   if (months.length < 2) return null;
   const [a, b] = defaultMonthPair(months);
   const salary = analyzeSalary(txns, { align: alignSalary });
-  const r = compareMonths(a, b, { all: txns, excludeCardBills, alignSalary, salary });
+  const r = compareMonths(a, b, { all: txns, excludeCardBills, excludeInvestments, alignSalary, salary });
   const t = r.totals;
   const fy = groupByFY(txns).pop();
   const tax = taxSummary(txns, fy.startYear, { homeLoanPrincipal });
   return {
     comparison: {
       title: `Month comparison: ${a.label} vs ${b.label}`,
-      note: excludeCardBills ? "Credit card bill payments are left out of spending." : "",
+      note: [excludeCardBills && "Credit card bill payments", excludeInvestments && "Investments (and investment returns)"].filter(Boolean).join(" and ") + (excludeCardBills || excludeInvestments ? " are left out of spending and income." : ""),
       headline: [
         ["Money in", inr(t.in.a), inr(t.in.b), pct(t.in)],
         ["Spending", inr(t.out.a), inr(t.out.b), pct(t.out)],

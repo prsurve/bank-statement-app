@@ -3,6 +3,7 @@ import { normalizeMerchant } from "./merchant.js";
 import { detectSubscriptions } from "./subscriptions.js";
 import { festivalsInMonth } from "./festivals-in.js";
 import * as IN from "./india.js";
+import { analyzeInvestments, sipEvents, largeBrokerWithdrawals } from "./invest-in.js";
 
 /* Month-to-month comparison for Indian bank statements. Pure functions only.
    Amounts are rupees; periods are plain objects from groupByMonth / groupByQuarter / groupByFY. */
@@ -264,31 +265,12 @@ export function detectRent(txns) {
 
 /* ================= SIPs / NACH ================= */
 const isDebit = (t) => t.type === "debit";
-/** fund house -> month -> amount, counting only SIP debits that did not bounce. */
-function sipTable(txns) {
-  const table = new Map(), bounced = new Map();
-  for (const t of txns) {
-    if (!IN.isSip(t.desc)) continue;
-    const fund = IN.fundHouseOf(t), mk = monthKey(t.date);
-    if (IN.isBounce(t.desc)) { bounced.set(fund + "|" + mk, t); continue; }
-    if (!isDebit(t)) continue;
-    if (!table.has(fund)) table.set(fund, new Map());
-    table.get(fund).set(mk, (table.get(fund).get(mk) || 0) + t.amount);
-  }
-  return { table, bounced };
+/** SIP events from the structured detector (see invest-in.js buildSipSchedule). */
+export function missingSips(allTxns, monthKeyB, invest = analyzeInvestments(allTxns)) {
+  return sipEvents(invest.schedule, monthKeyB).filter((e) => e.kind === "missed-sip").map((e) => ({ fund: e.sip.platform.name, amount: e.sip.amount }));
 }
-/** SIPs that ran in each of the 2+ months before `monthKeyB` but not in it (and didn't bounce). */
-export function missingSips(allTxns, monthKeyB) {
-  const { table, bounced } = sipTable(allTxns);
-  const p1 = prevMonthKey(monthKeyB), p2 = prevMonthKey(p1);
-  const out = [];
-  for (const [fund, months] of table) {
-    if (months.has(p1) && months.has(p2) && !months.has(monthKeyB) && !bounced.has(fund + "|" + monthKeyB)) out.push({ fund, amount: months.get(p1) });
-  }
-  return out;
-}
-export function bouncedDebits(txns) {
-  return txns.filter((t) => (IN.isSip(t.desc) || IN.isNach(t.desc)) && IN.isBounce(t.desc));
+export function bouncedDebits(txns, invest = analyzeInvestments(txns)) {
+  return txns.filter((t) => { const c = invest.classes.get(t); return c && (c.bounced || c.bounceCharge); });
 }
 function nachMap(txns) {
   const out = new Map();
@@ -317,7 +299,10 @@ export function nachChanges(allTxns, prev, period) {
 }
 
 /* ================= spending helpers ================= */
-const countsAsSpend = (t, excludeCardBills) => t.type === "debit" && !(excludeCardBills && IN.isCardBill(t));
+/** x = { cards, invest }: leave credit card bills / investments out of spending. */
+const countsAsSpend = (t, x) => t.type === "debit" && !(x.cards && IN.isCardBill(t)) && !(x.invest && t.category === "Investments");
+const countsAsIncome = (t, x) => t.type === "credit" && !(x.invest && t.category === "Investment Returns");
+const spendX = (o) => ({ cards: o.excludeCardBills, invest: o.excludeInvestments });
 const sum = (list) => list.reduce((s, t) => s + t.amount, 0);
 
 export function festiveMonths(monthKeys) {
@@ -326,16 +311,16 @@ export function festiveMonths(monthKeys) {
   return out;
 }
 
-function totalsOf(period, excludeCardBills, salary) {
+function totalsOf(period, x, salary) {
   // money in: other credits by date, plus salary counted in the month it is for (when alignment is on)
-  const inn = sum(period.txns.filter((t) => t.type === "credit" && !(salary && salary.salaryTxns.has(t)))) + (salary ? salaryForPeriod(salary, period) : 0);
-  const out = sum(period.txns.filter((t) => countsAsSpend(t, excludeCardBills)));
+  const inn = sum(period.txns.filter((t) => countsAsIncome(t, x) && !(salary && salary.salaryTxns.has(t)))) + (salary ? salaryForPeriod(salary, period) : 0);
+  const out = sum(period.txns.filter((t) => countsAsSpend(t, x)));
   const days = period.coveredDays || null;
   return { in: inn, out, net: inn - out, savingsRate: inn > 0 ? ((inn - out) / inn) * 100 : null, count: period.txns.length, outPerDay: days ? out / days : null };
 }
-function byCategory(period, excludeCardBills) {
+function byCategory(period, x) {
   const m = {};
-  for (const t of period.txns) if (countsAsSpend(t, excludeCardBills)) m[t.category] = (m[t.category] || 0) + t.amount;
+  for (const t of period.txns) if (countsAsSpend(t, x)) m[t.category] = (m[t.category] || 0) + t.amount;
   return m;
 }
 const byAbsDelta = (x, y) => Math.abs(y.delta) - Math.abs(x.delta);
@@ -357,7 +342,7 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
     const seen = new Set(history.filter(isDebit).map((t) => normalizeMerchant(t.merchant)));
     const fresh = new Map();
     for (const t of b.txns) {
-      if (!countsAsSpend(t, opts.excludeCardBills) || IN.upiKind(t) === "P2P" || IN.isCash(t) || IN.isBankCharge(t) || IN.isNach(t.desc)) continue;
+      if (!countsAsSpend(t, spendX(opts)) || IN.upiKind(t) === "P2P" || IN.isCash(t) || IN.isBankCharge(t) || IN.isNach(t.desc)) continue;
       const k = normalizeMerchant(t.merchant);
       if (!k || seen.has(k) || nachKeys.has(k)) continue;
       const e = fresh.get(k) || { name: t.merchant, total: 0 };
@@ -398,9 +383,17 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
       const pct = ((mb[0] - ma[0]) / ma[0]) * 100;
       if (Math.abs(pct) > 5) add("price-change", `${shortName({ merchant: e.name })} changed ${fmtINR(ma[0])} → ${fmtINR(mb[0])} (${pct > 0 ? "+" : ""}${pct.toFixed(0)}%) per month.`, mb[0] - ma[0]);
     }
-    // SIPs
-    if (!endsEarly) for (const m of missingSips(all, b.key)) add("missing-sip", `${m.fund} SIP of ${fmtINR(m.amount)} is missing in ${b.label} (it ran in each of the previous 2 months).`, m.amount);
-    for (const t of bouncedDebits(b.txns)) add("bounced", `A ${fmtINR(t.amount)} ${IN.isSip(t.desc) ? "SIP" : "auto-debit"} was returned or bounced (${shortName(t)}).`, t.amount);
+    // SIPs and broker money, from the structured investment detector
+    for (const e of sipEvents(opts.invest.schedule, b.key)) {
+      const nm = e.sip.platform.name, amt = fmtINR(e.sip.amount);
+      if (e.kind === "missed-sip" && !endsEarly) add("missing-sip", `${nm} SIP of ${amt} is missing in ${b.label} (expected around the ${e.sip.usualDay}th).`, e.sip.amount);
+      else if (e.kind === "bounced-sip") add("bounced", `${nm} SIP of ${fmtINR(e.amount)} bounced in ${b.label}${e.charge ? ` (return charge ${fmtINR(e.charge)})` : ""}.`, e.amount + (e.charge || 0));
+      else if (e.kind === "new-sip") add("new-sip", `New SIP: ${nm}, ${amt} a month, first seen in ${b.label}.`, e.sip.amount);
+      else if (e.kind === "step-up") add("sip-step-up", `${nm} SIP stepped up ${fmtINR(e.change.from)} → ${fmtINR(e.change.to)}.`, e.change.to - e.change.from);
+      else if (e.kind === "step-down") add("sip-step-down", `${nm} SIP reduced ${fmtINR(e.change.from)} → ${fmtINR(e.change.to)}.`, e.change.from - e.change.to);
+      else if (e.kind === "stopped-sip") add("stopped-sip", `${nm} SIP of ${amt} looks stopped (missed since ${e.sip.stoppedSince}).`, e.sip.amount);
+    }
+    for (const w of largeBrokerWithdrawals(opts.invest, b.key)) add("broker-withdrawal", `Large broker withdrawal: ${fmtINR(w.txn.amount)} from ${w.platform ? w.platform.name : "a broker"}.`, w.txn.amount);
     // NACH mandates (SIP mandates are reported by the SIP insights above)
     for (const m of nach.started.filter((x) => x.cls !== "SIP")) add("nach-new", `New ${m.cls === "EMI" ? "EMI" : m.cls + " auto-debit"} mandate: ${shortName({ merchant: m.name })}, ${fmtINR(m.amount)} a month, first seen in ${b.label}.`, m.amount);
     for (const m of nach.stopped.filter((x) => x.cls !== "SIP")) add("nach-closed", `${m.cls === "EMI" ? "EMI" : m.cls + " auto-debit"} mandate ended: ${shortName({ merchant: m.name })} (${fmtINR(m.amount)} a month).`, m.amount);
@@ -419,7 +412,7 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
   // single outliers behind a category jump
   const aMerchants = new Set(a.txns.filter(isDebit).map((x) => normalizeMerchant(x.merchant)));
   for (const c of cats.filter((x) => x.delta > 0).slice(0, 3)) {
-    const biggest = b.txns.filter((t) => countsAsSpend(t, opts.excludeCardBills) && t.category === c.name).sort((x, y) => y.amount - x.amount)[0];
+    const biggest = b.txns.filter((t) => countsAsSpend(t, spendX(opts)) && t.category === c.name).sort((x, y) => y.amount - x.amount)[0];
     if (!biggest || biggest.amount <= 0.5 * c.delta || c.a === 0 || aMerchants.has(normalizeMerchant(biggest.merchant))) continue; // a recurring charge isn't an outlier
     const adj = ((c.b - biggest.amount - c.a) / c.a) * 100;
     const word = Math.abs(adj) <= 10 ? "flat" : adj > 0 ? `up ${adj.toFixed(0)}%` : `down ${Math.abs(adj).toFixed(0)}%`;
@@ -431,7 +424,7 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
     const fest = festivalsInMonth(b.key);
     const trailing = groupByMonth(all).filter((m) => m.key < b.key && !m.isPartial).slice(-6); // partial-ness judged against the whole dataset
     if (fest.length && trailing.length >= 2 && !endsEarly) {
-      const avg = trailing.reduce((s, m) => s + sum(m.txns.filter((t) => countsAsSpend(t, opts.excludeCardBills))), 0) / trailing.length;
+      const avg = trailing.reduce((s, m) => s + sum(m.txns.filter((t) => countsAsSpend(t, spendX(opts)))), 0) / trailing.length;
       if (avg > 0 && totalsB.out > avg * 1.25) add("festive", `${fest.join(" / ")} month: spending of ${fmtINR(totalsB.out)} is ${(((totalsB.out - avg) / avg) * 100).toFixed(0)}% above your ${trailing.length}-month average (${fmtINR(avg)}).`, totalsB.out - avg);
     }
   }
@@ -445,16 +438,17 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
 
 /* ================= the comparison ================= */
 export function compareMonths(a, b, opts = {}) {
-  const o = { excludeCardBills: true, alignSalary: true, ...opts };
+  const o = { excludeCardBills: true, excludeInvestments: true, alignSalary: true, ...opts };
   const all = o.all || [...a.txns, ...b.txns];
+  o.invest = o.invest || analyzeInvestments(all);
   o.salary = o.salary || analyzeSalary(all, { align: o.alignSalary });
-  const ta = totalsOf(a, o.excludeCardBills, o.salary), tb = totalsOf(b, o.excludeCardBills, o.salary);
+  const ta = totalsOf(a, spendX(o), o.salary), tb = totalsOf(b, spendX(o), o.salary);
   const totals = {
     in: change(ta.in, tb.in), out: change(ta.out, tb.out), net: change(ta.net, tb.net), count: change(ta.count, tb.count),
     savingsRate: { a: ta.savingsRate, b: tb.savingsRate, delta: ta.savingsRate !== null && tb.savingsRate !== null ? tb.savingsRate - ta.savingsRate : null },
     outPerDay: ta.outPerDay !== null || tb.outPerDay !== null ? change(ta.outPerDay ?? ta.out / 30, tb.outPerDay ?? tb.out / 30) : null,
   };
-  const ca = byCategory(a, o.excludeCardBills), cb = byCategory(b, o.excludeCardBills);
+  const ca = byCategory(a, spendX(o)), cb = byCategory(b, spendX(o));
   const categories = [...new Set([...Object.keys(ca), ...Object.keys(cb)])].map((name) => ({ name, ...change(ca[name] || 0, cb[name] || 0) })).sort(byAbsDelta);
 
   const debitsA = a.txns.filter(isDebit), debitsB = b.txns.filter(isDebit);
@@ -467,14 +461,15 @@ export function compareMonths(a, b, opts = {}) {
       }
       continue;
     }
-    const la = debitsA.filter(s.test), lb = debitsB.filter(s.test);
+    const test = s.id === "sips" ? (x) => o.invest.classes.get(x)?.type === "sip" && !o.invest.classes.get(x).bounced : s.test;
+    const la = debitsA.filter(test), lb = debitsB.filter(test);
     groups.push({ id: s.id, section: s.id, label: s.label, ...change(sum(la), sum(lb)), countA: la.length, countB: lb.length });
   }
   groups.sort(byAbsDelta);
 
   const details = {
     upi,
-    sips: { a: sipSummary(a.txns), b: sipSummary(b.txns), missing: b.kind === "month" ? missingSips(all, b.key) : [], bounced: bouncedDebits(b.txns) },
+    sips: { a: sipSummary(a.txns, o.invest), b: sipSummary(b.txns, o.invest), missing: b.kind === "month" ? missingSips(all, b.key, o.invest) : [], bounced: bouncedDebits(b.txns, o.invest), schedule: o.invest.schedule },
     nach: a.kind === "month" && b.kind === "month" ? nachChanges(all, a, b) : { started: [], stopped: [] },
     utilities: utilityComparison(all, b),
     rent: detectRent(all),
@@ -487,20 +482,26 @@ export function compareMonths(a, b, opts = {}) {
     insights: buildInsights({ a, b, all, opts: o, cats: categories, totalsB: tb }),
   };
 }
-function sipSummary(txns) {
-  const { table } = sipTable(txns);
-  return [...table].map(([fund, months]) => ({ fund, amount: [...months.values()].reduce((s, v) => s + v, 0) })).sort((x, y) => y.amount - x.amount);
+function sipSummary(txns, invest) {
+  const by = new Map();
+  for (const t of txns) {
+    const c = invest.classes.get(t);
+    if (!c || c.type !== "sip" || c.bounced || t.type !== "debit") continue;
+    by.set(c.platform.name, (by.get(c.platform.name) || 0) + t.amount);
+  }
+  return [...by].map(([fund, amount]) => ({ fund, amount })).sort((x, y) => y.amount - x.amount);
 }
 
 /* ================= all-months view ================= */
-export function monthMatrix(txns, { excludeCardBills = true, alignSalary = true } = {}) {
+export function monthMatrix(txns, { excludeCardBills = true, excludeInvestments = true, alignSalary = true } = {}) {
+  const x = { cards: excludeCardBills, invest: excludeInvestments };
   const months = groupByMonth(txns);
   const salary = analyzeSalary(txns, { align: alignSalary });
   const festive = festiveMonths(months.map((m) => m.key));
   const totals = {};
-  months.forEach((m) => { for (const [c, v] of Object.entries(byCategory(m, excludeCardBills))) (totals[c] = totals[c] || {})[m.key] = v; });
+  months.forEach((m) => { for (const [c, v] of Object.entries(byCategory(m, x))) (totals[c] = totals[c] || {})[m.key] = v; });
   const rows = Object.entries(totals).map(([category, perMonth]) => ({ category, values: months.map((m) => perMonth[m.key] || 0), total: Object.values(perMonth).reduce((s, v) => s + v, 0) })).sort((x, y) => y.total - x.total);
-  const stats = months.map((m) => totalsOf(m, excludeCardBills, salary));
+  const stats = months.map((m) => totalsOf(m, x, salary));
   return { months: months.map((m) => ({ key: m.key, label: m.label, isPartial: m.isPartial, festive: festive[m.key] || [] })), rows, in: stats.map((s) => s.in), out: stats.map((s) => s.out), net: stats.map((s) => s.net) };
 }
 

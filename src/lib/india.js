@@ -1,4 +1,5 @@
-import { compileKeys, categorize, investKind, CATS } from "./categories.js";
+import { compileKeys, categorize, CATS } from "./categories.js";
+import { isSipNarration, fundHouseName } from "./invest-in.js";
 
 /* Keyword / regex sets for Indian bank narrations. Everything is word-boundary
    matched (via compileKeys), never a substring match. */
@@ -32,7 +33,7 @@ export const INSURANCE_RE = compileKeys(INSURANCE_KEYS);
 const HEALTH_INS_RE = compileKeys(["star health", "care health", "niva bupa", "hdfc ergo", "icici lombard", "health insurance", "health premium", "religare", "manipal cigna", "aditya birla health", "bajaj allianz health"]);
 export const isHealthInsurance = (desc) => has(HEALTH_INS_RE, desc);
 const EMI_RE = CATS.find((c) => c.name === "EMI & Loans").re;
-export const isSip = (desc) => investKind(desc) === "Mutual Fund" || /(?:^|[^a-z])sip(?![a-z])/i.test(String(desc || ""));
+export const isSip = (desc) => isSipNarration(desc);
 /** SIP, EMI or Insurance (from the existing keyword lists), else "Other". */
 export function classifyNach(desc) {
   const d = String(desc || "").toLowerCase();
@@ -43,19 +44,8 @@ export function classifyNach(desc) {
 }
 
 /* ---------- SIPs ---------- */
-const FUND_HOUSES = [
-  ["HDFC", ["hdfc mf", "hdfc mutual", "hdfc amc"]], ["SBI", ["sbi mf", "sbi mutual"]], ["ICICI Prudential", ["icici pru", "icici prudential"]],
-  ["Axis", ["axis mf", "axis mutual"]], ["Nippon India", ["nippon"]], ["Aditya Birla", ["aditya birla"]], ["Kotak", ["kotak mutual", "kotak mf"]],
-  ["UTI", ["uti mf", "uti mutual"]], ["Franklin", ["franklin"]], ["DSP", ["dsp"]], ["Tata", ["tata mutual"]], ["Mirae", ["mirae"]],
-  ["Parag Parikh", ["parag parikh", "ppfas"]], ["Quant", ["quant"]], ["Edelweiss", ["edelweiss"]], ["Bandhan", ["bandhan"]],
-  ["Canara Robeco", ["canara robeco"]], ["Invesco", ["invesco"]], ["Motilal Oswal", ["motilal oswal mf"]],
-].map(([name, keys]) => ({ name, re: compileKeys(keys) }));
-export function fundHouseOf(t) {
-  const d = String(t.desc || "").toLowerCase();
-  for (const f of FUND_HOUSES) if (f.re.test(d)) return f.name;
-  return t.merchant ? String(t.merchant).trim() : "Unknown fund";
-}
-const BOUNCE_RE = compileKeys(["return", "rev", "bounce", "insuff", "insufficient"]);
+export const fundHouseOf = (t) => fundHouseName(t.desc) || (t.merchant ? String(t.merchant).trim() : "Unknown fund");
+const BOUNCE_RE = compileKeys(["return", "returned", "rtn", "rev", "reversal", "bounce", "bounced", "insuff", "insufficient", "unpaid", "dishonour", "dishonor"]);
 export const isBounce = (desc) => has(BOUNCE_RE, desc);
 
 /* ---------- credit card bills ---------- */

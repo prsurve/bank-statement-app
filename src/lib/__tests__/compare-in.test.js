@@ -152,13 +152,13 @@ describe("SIPs", () => {
   it("flags a SIP missing after 2+ months", () => {
     const txns = [sip(8), sip(9), sip(10), other(8), other(9), other(10), other(11), tx(2026, 11, 28, "UPI/DR/1/SWIGGY/ICIC", 100)];
     const r = cmp(txns, "2026-10", "2026-11");
-    expect(missingSips(txns, "2026-11")).toEqual([{ fund: "HDFC", amount: 5000 }]);
+    expect(missingSips(txns, "2026-11")).toEqual([{ fund: "HDFC Mutual Fund", amount: 5000 }]);
     expect(kinds(r)).toContain("missing-sip");
-    expect(r.insights.find((i) => i.kind === "missing-sip").text).toMatch(/HDFC SIP of ₹5,000/);
+    expect(r.insights.find((i) => i.kind === "missing-sip").text).toMatch(/HDFC Mutual Fund SIP of ₹5,000/);
   });
-  it("needs two prior months", () => {
-    expect(missingSips([sip(9), sip(10), tx(2026, 11, 3, "X", 1)], "2026-11")).toHaveLength(1);
-    expect(missingSips([sip(10), tx(2026, 11, 3, "X", 1)], "2026-11")).toHaveLength(0);
+  it("a SIP seen once is expected again the next month", () => {
+    expect(missingSips([sip(10), tx(2026, 11, 29, "X", 1)], "2026-11")).toHaveLength(1);
+    expect(missingSips([sip(10), sip(11), tx(2026, 11, 29, "X", 1)], "2026-11")).toHaveLength(0);
   });
   it("flags a returned/bounced SIP and does not call it missing", () => {
     const txns = [sip(8), sip(9), sip(10), sip(11), tx(2026, 11, 7, "ACH C- HDFC MUTUAL FUND-SIP REV INSUFF FUNDS", 5000), tx(2026, 10, 6, "X", 1), tx(2026, 11, 29, "X", 1)];
