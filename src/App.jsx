@@ -5,15 +5,25 @@ import { buildTxns } from "./lib/parse.js";
 import { parsePdf } from "./lib/pdf.js";
 import { currencyByCode, defaultCurrency, mixedCurrencyWarning } from "./lib/currency.js";
 import { downloadBlob } from "./lib/download.js";
+import { dateKey } from "./lib/dates.js";
 import { computeStats } from "./lib/stats.js";
 import { sampleTxns } from "./lib/sample.js";
+import { exportRows, exportPdf } from "./lib/export.js";
+import { monthOverMonth } from "./lib/insights.js";
+import { loadRules, saveRules, upsertRule, deleteRule, applyRules, ruleFor } from "./lib/rules.js";
+import { loadBudgets, saveBudgets, budgetProgress } from "./lib/budgets.js";
+import { readJSON, writeJSON } from "./lib/storage.js";
 import Header from "./components/Header.jsx";
 import UploadZone from "./components/UploadZone.jsx";
 import PasswordPrompt from "./components/PasswordPrompt.jsx";
 import SummaryCards from "./components/SummaryCards.jsx";
-import { SpendingPie, DailyActivity, IncomePie, BalanceChart } from "./components/Charts.jsx";
+import { SpendingPie, ActivityChart, IncomePie, BalanceChart } from "./components/Charts.jsx";
 import TopMerchants, { RepeatPayments } from "./components/TopMerchants.jsx";
 import Investments from "./components/Investments.jsx";
+import Subscriptions from "./components/Subscriptions.jsx";
+import MonthOverMonth from "./components/MonthOverMonth.jsx";
+import Budgets from "./components/Budgets.jsx";
+import RulePrompt from "./components/RulePrompt.jsx";
 import TransactionsTable from "./components/TransactionsTable.jsx";
 
 /* ================================================================ */
@@ -48,10 +58,19 @@ export default function BankStatementAnalyzer() {
   const [currency, setCurrency] = useState(defaultCurrency());
   const addMoreRef = useRef(null);
 
+  const [rules, setRules] = useState(() => loadRules());
+  const [pendingRule, setPendingRule] = useState(null); // offered after a manual category change
+  const [budgets, setBudgets] = useState(() => loadBudgets());
+  const [excludeNonSpend, setExcludeNonSpend] = useState(() => readJSON("ledgerlens-exclude-nonspend", true) !== false);
+  useEffect(() => { writeJSON("ledgerlens-exclude-nonspend", excludeNonSpend); }, [excludeNonSpend]);
+
   const numFmt0 = useMemo(() => new Intl.NumberFormat(currency.locale, { maximumFractionDigits: 0 }), [currency]);
   const numFmt2 = useMemo(() => new Intl.NumberFormat(currency.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [currency]);
   const fmt = (n, dec) => currency.symbol + (dec ? numFmt2.format(n) : numFmt0.format(n));
   const dfmt = useMemo(() => (d) => d.toLocaleDateString(currency.locale, { day: "2-digit", month: "short" }), [currency]);
+  const mfmt = useMemo(() => (d) => d.toLocaleDateString(currency.locale, { month: "short", year: "2-digit" }), [currency]);
+  const dateFmtFull = (d) => d.toLocaleDateString(currency.locale, { day: "2-digit", month: "short", year: "numeric" });
+  const monthName = (key) => { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString(currency.locale, { month: "long", year: "numeric" }); };
 
   const pwdResolveRef = useRef(null);
   const [pwdFileLabel, setPwdFileLabel] = useState("");
@@ -125,7 +144,7 @@ export default function BankStatementAnalyzer() {
       // Balance is a running-total snapshot, so two genuinely different transactions
       // (even same date/desc/amount, e.g. repeated SIP debits after ref-number
       // stripping) will virtually never share the post-transaction balance too.
-      const key = t.date.toISOString().slice(0, 10) + "|" + t.desc + "|" + t.amount + "|" + t.type + "|" + (t.balance ?? "");
+      const key = dateKey(t.date) + "|" + t.desc + "|" + t.amount + "|" + t.type + "|" + (t.balance ?? "");
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(t);
@@ -165,7 +184,7 @@ export default function BankStatementAnalyzer() {
           res = { error: "Unsupported file type." };
         }
         if (res.error) { failed.push(`${file.name}: ${res.error}`); continue; }
-        accumulated.push(...res.txns);
+        accumulated.push(...applyRules(res.txns, rules)); // remembered rules run after the built-in categorizer, only on new rows
         if (res.txns.length) {
           const times = res.txns.map((t) => +t.date);
           fileRanges.push({ name: file.name, from: Math.min(...times), to: Math.max(...times) });
@@ -214,7 +233,9 @@ export default function BankStatementAnalyzer() {
   }
 
   /* ----- derived data ----- */
-  const stats = useMemo(() => computeStats(txns, dfmt), [txns, dfmt]);
+  const stats = useMemo(() => computeStats(txns, dfmt, { excludeNonSpend, mfmt }), [txns, dfmt, mfmt, excludeNonSpend]);
+  const mom = useMemo(() => (txns ? monthOverMonth(txns, { excludeNonSpend }) : null), [txns, excludeNonSpend]);
+  const budgetInfo = useMemo(() => (txns ? budgetProgress(txns, budgets) : null), [txns, budgets]);
 
   const deferredSearch = useDeferredValue(search); // keeps typing responsive on very large statements
   const visible = useMemo(() => {
@@ -235,45 +256,53 @@ export default function BankStatementAnalyzer() {
   }, [txns, deferredSearch, typeFilter, catFilter, sortBy]);
 
   function setCategory(id, cat) {
+    const row = txns.find((t) => t.id === id);
     setTxns((prev) => prev.map((t) => (t.id === id ? { ...t, category: cat } : t)));
+    if (!row || row.category === cat) return;
+    const key = ruleFor(row);
+    const existing = rules.find((r) => r.match === key.match && r.type === key.type);
+    if (key.match && !(existing && existing.category === cat)) setPendingRule({ ...key, category: cat, merchant: row.merchant });
+    else setPendingRule(null);
   }
 
-  function exportRows(scope) {
-    const source = scope === "filtered" ? visible : txns;
-    return source.map((t) => ({
-      Date: t.date.toLocaleDateString(currency.locale), Description: t.desc, Type: t.type,
-      Amount: t.amount, Category: t.category, Merchant: t.merchant,
-    }));
+  function confirmRule() {
+    if (!pendingRule) return;
+    const rule = { match: pendingRule.match, type: pendingRule.type, category: pendingRule.category };
+    const next = upsertRule(rules, rule);
+    setRules(next); saveRules(next);
+    setTxns((prev) => applyRules(prev, [rule])); // all matching rows right away
+    setPendingRule(null);
+  }
+
+  function removeRule(index) {
+    const next = deleteRule(rules, index);
+    setRules(next); saveRules(next);
+  }
+
+  function setBudget(category, raw) {
+    const n = parseFloat(raw);
+    setBudgets((prev) => {
+      const next = { ...prev };
+      if (Number.isFinite(n) && n > 0) next[category] = n; else delete next[category];
+      saveBudgets(next);
+      return next;
+    });
   }
 
   async function doExport(format, requestedScope) {
     const scope = requestedScope === "filtered" && visible.length !== txns.length ? "filtered" : "all";
-    const rows = exportRows(scope);
+    const source = scope === "filtered" ? visible : txns;
     const suffix = scope === "filtered" ? "-filtered" : "";
     if (format === "csv") {
-      downloadBlob(new Blob([Papa.unparse(rows)], { type: "text/csv" }), `categorized-statement${suffix}.csv`);
+      downloadBlob(new Blob([Papa.unparse(exportRows(source, currency.locale))], { type: "text/csv" }), `categorized-statement${suffix}.csv`);
     } else if (format === "excel") {
       const XLSX = await import("xlsx");
-      const ws = XLSX.utils.json_to_sheet(rows);
+      const ws = XLSX.utils.json_to_sheet(exportRows(source, currency.locale));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Transactions");
       XLSX.writeFile(wb, `categorized-statement${suffix}.xlsx`);
     } else if (format === "pdf") {
-      const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
-        import("jspdf"),
-        import("jspdf-autotable"),
-      ]);
-      const doc = new jsPDF({ orientation: "landscape" });
-      doc.setFontSize(14);
-      doc.text("Statement report", 14, 14);
-      autoTable(doc, {
-        startY: 20,
-        head: [["Date", "Description", "Type", "Amount", "Category", "Merchant"]],
-        body: rows.map((r) => [r.Date, r.Description, r.Type, r.Amount.toFixed(2), r.Category, r.Merchant]),
-        styles: { fontSize: 8 },
-        headStyles: { fillColor: [30, 42, 38] },
-      });
-      doc.save(`categorized-statement${suffix}.pdf`);
+      await exportPdf(source, currency, { excludeNonSpend, filename: `categorized-statement${suffix}.pdf` });
     }
     setExportOpen(false);
   }
@@ -289,6 +318,7 @@ export default function BankStatementAnalyzer() {
         <Header
           themeMode={themeMode} onToggleTheme={() => setThemeMode((m) => (m === "light" ? "dark" : "light"))}
           aboutOpen={aboutOpen} setAboutOpen={setAboutOpen} fbOpen={fbOpen} setFbOpen={setFbOpen}
+          rules={rules} onDeleteRule={removeRule}
           hasData={!!txns} addMoreRef={addMoreRef} onAddFiles={(f) => processFiles(f, true)}
           onNewFile={() => { setTxns(null); setFileName(""); setError(""); setWarning(""); }}
           exportOpen={exportOpen} setExportOpen={setExportOpen}
@@ -314,7 +344,7 @@ export default function BankStatementAnalyzer() {
 
         {!txns && (
           <UploadZone onFiles={(f) => processFiles(f, false)}
-            onSample={() => { setTxns(sampleTxns()); setCurrency(currencyByCode("INR")); setFileName(""); setCatFilter(null); setSearch(""); setTypeFilter("all"); }} />
+            onSample={() => { setTxns(applyRules(sampleTxns(), rules)); setCurrency(currencyByCode("INR")); setFileName(""); setCatFilter(null); setSearch(""); setTypeFilter("all"); }} />
         )}
 
         {txns && stats && (
@@ -330,24 +360,35 @@ export default function BankStatementAnalyzer() {
               </Card>
             )}
 
-            <SummaryCards stats={stats} fmt={fmt} />
+            <SummaryCards stats={stats} fmt={fmt} excludeNonSpend={excludeNonSpend} setExcludeNonSpend={setExcludeNonSpend} />
 
             <div className="grid-main">
               <SpendingPie data={stats.catData} catFilter={catFilter} setCatFilter={setCatFilter} fmt={fmt} />
-              <DailyActivity data={stats.dayData} fmt={fmt} />
+              <ActivityChart dayData={stats.dayData} monthData={stats.monthData} rangeDays={Math.round((stats.to - stats.from) / 86400000)} fmt={fmt} />
             </div>
 
+            {(mom || budgetInfo) && (
+              <div className="grid-main">
+                {mom ? <MonthOverMonth data={mom} monthName={monthName} fmt={fmt} /> : <div />}
+                <Budgets progress={budgetInfo} budgets={budgets} setBudget={setBudget} fmt={fmt}
+                  monthLabel={budgetInfo ? monthName(budgetInfo.monthKey) : ""} />
+              </div>
+            )}
+
             <TopMerchants merchants={stats.topMerch} fmt={fmt} />
+            {stats.subscriptions.length > 0
+              ? <Subscriptions items={stats.subscriptions} fmt={fmt} dateFmt={dateFmtFull} />
+              : stats.repeatPayments.length > 0 && <RepeatPayments items={stats.repeatPayments} fmt={fmt} />}
             {stats.invest && <Investments invest={stats.invest} catFilter={catFilter} setCatFilter={setCatFilter} fmt={fmt} />}
             <IncomePie data={stats.creditData} catFilter={catFilter} setCatFilter={setCatFilter} fmt={fmt} />
             {stats.balanceSeries.length > 1 && <BalanceChart data={stats.balanceSeries} fmt={fmt} />}
-            {stats.repeatPayments.length > 0 && <RepeatPayments items={stats.repeatPayments} fmt={fmt} />}
 
             <TransactionsTable visible={visible} search={search} setSearch={setSearch} typeFilter={typeFilter} setTypeFilter={setTypeFilter}
               sortBy={sortBy} setSortBy={setSortBy} catFilter={catFilter} setCatFilter={setCatFilter} setCategory={setCategory} fmt={fmt} dfmt={dfmt} />
           </div>
         )}
       </div>
+      <RulePrompt pending={pendingRule} onYes={confirmRule} onNo={() => setPendingRule(null)} />
     </div>
     </ThemeCtx.Provider>
   );

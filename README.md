@@ -14,11 +14,27 @@ light/dark theme, and a feedback form.
   report, with an honest warning (not silent merging) if date ranges overlap
 - Auto-categorizes transactions (spending categories + income sources) with
   manual override per row
-- Money flow, spending breakdown, income breakdown, daily activity, balance
-  trend, repeat-payment detection, top merchants, investment breakdown
+- Money flow, spending breakdown, income breakdown, daily/monthly activity
+  (monthly by default for ranges over 60 days), balance trend, top merchants,
+  investment breakdown
+- **Honest spending totals:** a persisted toggle (on by default) leaves
+  transfers and investments out of total debited, net, average daily spend and
+  the spending pie
+- **Month over month:** top 5 categories for the latest full month vs the one
+  before, with % change
+- **Subscription detection:** recurring weekly/monthly/yearly charges (same
+  merchant, amounts within ±10%, steady interval) with next-charge estimate and
+  yearly cost; falls back to the repeat-payments list when none are found
+- **Category budgets:** optional monthly budget per category, with progress bars
+  for the latest month (stored in this browser)
+- **Remembered category rules:** change a row's category and choose "Always" to
+  apply it to every matching merchant now and on future uploads; manage them
+  from the "rules" chip (stored in this browser)
 - Search/filter/sort the transaction table
 - Export to CSV, Excel, or PDF — either the full statement or just the
-  currently filtered rows
+  currently filtered rows. The PDF starts with a summary page (range, in/out/net,
+  top categories, subscriptions) in the detected currency (the ISO code is used
+  where the PDF font lacks the symbol, e.g. "INR")
 - Light/dark theme toggle (persisted locally)
 - In-app feedback form that files a GitHub issue (see setup below)
 
