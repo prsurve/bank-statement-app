@@ -1,5 +1,13 @@
 # Ledger Lens
 
+![Ledger Lens: your bank statement, analyzed privately](docs/social-preview.png)
+
+> **Private by design.** Your statement is parsed and analyzed entirely in your browser. Nothing is
+> uploaded and nothing is stored on a server, so your transactions never leave your device. The site
+> collects anonymous page-view analytics only (Vercel Analytics), never statement contents.
+> **[Try it live](https://bank-statement-app.vercel.app)**, or drop in a statement, or click
+> "try with sample data" to see it with fake numbers.
+
 A browser-only bank statement analyzer. Drop in a CSV, Excel, or PDF (including
 password-protected) bank statement and get spending/income categorization,
 trends, and repeat-payment detection — no server, no upload, everything runs
