@@ -2,6 +2,7 @@ import { categorize } from "./categories.js";
 import { detectCurrency } from "./currency.js";
 import { parseDate, toNumber, merchantOf, detectDateOrder } from "./parse.js";
 import { parseSummary } from "./reconcile.js";
+import { joinWrapped, columnLimit } from "./narration-join.js";
 
 /* ---------- PDF support (pdfjs-dist, bundled and lazy-loaded only when a PDF is opened) ---------- */
 let pdfjsPromise = null;
@@ -99,13 +100,9 @@ export function extractRawRows(pages) {
       }
     }
   }
-  for (const r of rows) r.narration = joinNarration(r.lines);
+  const limit = columnLimit(rows);
+  for (const r of rows) r.narration = joinWrapped(r.lines, limit);
   return { rows, summary: parseSummary(summaryLines), colX };
-}
-
-/** Join the narration tokens of a row. */
-export function joinNarration(lines) {
-  return lines.map((l) => l.map((t) => t.str).join(" ")).join(" ");
 }
 
 export async function parsePdf(arrayBuffer, password) {
@@ -184,7 +181,7 @@ export async function parsePdf(arrayBuffer, password) {
 
     const date = parseDate(r.dateStr, dateOrder);
     if (!date || (!debit && !credit)) continue;
-    const desc = r.narration.replace(/\b\d{10,}\b/g, "").replace(/\s+/g, " ").trim();
+    const desc = r.narration.replace(/\b\d{10,}\b/g, "").replace(/-{2,}/g, "-").replace(/\s+/g, " ").trim();
     const isCredit = !!credit && !debit;
     txns.push({
       id: txns.length,
