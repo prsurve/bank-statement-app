@@ -1,0 +1,59 @@
+import { Card, Label, MONO, useTheme } from "../theme.jsx";
+import FeedbackPopover from "./FeedbackPopover.jsx";
+import ExportPopover from "./ExportPopover.jsx";
+
+export default function Header({
+  themeMode, onToggleTheme, aboutOpen, setAboutOpen, fbOpen, setFbOpen,
+  hasData, addMoreRef, onAddFiles, onNewFile, exportOpen, setExportOpen,
+  exportProps,
+}) {
+  const P = useTheme();
+  return (
+    <>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+        <div>
+          <div style={{ fontFamily: MONO, fontSize: 12, color: P.accent, letterSpacing: "0.2em" }}>LEDGER LENS</div>
+          <h1 style={{ margin: "4px 0 0", fontSize: 26, fontWeight: 700 }}>Statement report</h1>
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", position: "relative" }}>
+          <div style={{ position: "relative" }}>
+            <button className="chip" onClick={() => { setAboutOpen((v) => !v); setFbOpen(false); }}>ℹ︎ about</button>
+            {aboutOpen && (
+              <Card style={{ position: "absolute", top: "calc(100% + 8px)", left: 0, zIndex: 20, width: 300, padding: 14 }}>
+                <Label>what this does</Label>
+                <ul style={{ margin: "8px 0 0", padding: "0 0 0 18px", fontSize: 13, lineHeight: 1.6 }}>
+                  <li>Parses CSV, Excel and PDF (incl. password-protected) bank statements from most banks, in most currencies</li>
+                  <li>Auto-categorizes spending &amp; income, editable per row</li>
+                  <li>Spending/income breakdowns, daily activity, balance trend, repeat-payment detection, top merchants, investments</li>
+                  <li>Upload multiple statements at once — merged into one report</li>
+                  <li>Export to CSV, Excel or PDF — all rows or just the filtered ones</li>
+                  <li>Light/dark theme, and everything runs locally in your browser</li>
+                </ul>
+                <div style={{ marginTop: 10, fontSize: 12, color: P.sub }}>🔒 Nothing is uploaded or stored — all parsing happens on your device.</div>
+                <button className="chip" style={{ marginTop: 10 }} onClick={() => setAboutOpen(false)}>close</button>
+              </Card>
+            )}
+          </div>
+          <button className="chip" title={themeMode === "light" ? "Switch to dark theme" : "Switch to light theme"} onClick={onToggleTheme}>
+            {themeMode === "light" ? "☀︎ light" : "☾ dark"}
+          </button>
+          <button className="chip" onClick={() => { setFbOpen((v) => !v); setAboutOpen(false); }}>💬 feedback</button>
+
+          {fbOpen && <FeedbackPopover onClose={() => setFbOpen(false)} />}
+
+          {hasData && (
+            <div style={{ display: "flex", gap: 8, position: "relative" }}>
+              <button className="chip" onClick={() => addMoreRef.current && addMoreRef.current.click()}>+ add statement</button>
+              <input ref={addMoreRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" multiple style={{ display: "none" }}
+                onChange={(e) => onAddFiles(e.target.files)} />
+              <button className="chip" onClick={() => setExportOpen((v) => !v)}>↓ export</button>
+              <button className="chip" onClick={onNewFile}>new file</button>
+              {exportOpen && <ExportPopover {...exportProps} />}
+            </div>
+          )}
+        </div>
+      </div>
+      <div style={{ color: P.sub, fontSize: 12, marginBottom: 20 }}>🔒 Runs 100% in your browser — nothing is ever uploaded or stored.</div>
+    </>
+  );
+}

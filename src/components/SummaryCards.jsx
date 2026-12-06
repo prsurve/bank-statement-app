@@ -1,0 +1,47 @@
+import { Card, Label, MONO, useTheme } from "../theme.jsx";
+
+export default function SummaryCards({ stats, fmt }) {
+  const P = useTheme();
+  return (
+    <>
+      {/* money flow signature bar */}
+      <Card>
+        <Label>money flow</Label>
+        <div style={{ display: "flex", height: 26, borderRadius: 8, overflow: "hidden", marginTop: 10, border: `1px solid ${P.line}` }}>
+          <div style={{ width: `${(stats.totalCr / (stats.totalCr + stats.totalDr)) * 100}%`, background: P.credit, minWidth: 4 }} title="Money in" />
+          <div style={{ flex: 1, background: P.debit }} title="Money out" />
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 13, fontFamily: MONO }}>
+          <span style={{ color: P.credit }}>▲ in {fmt(stats.totalCr)}</span>
+          <span style={{ color: P.debit }}>▼ out {fmt(stats.totalDr)}</span>
+        </div>
+      </Card>
+
+      {/* stat cards */}
+      <div className="grid-cards">
+        {[
+          { l: "total credited", v: fmt(stats.totalCr), c: P.credit, s: `${stats.crCount} txns` },
+          { l: "total debited", v: fmt(stats.totalDr), c: P.debit, s: `${stats.drCount} txns` },
+          { l: "net for period", v: (stats.net >= 0 ? "+" : "−") + fmt(Math.abs(stats.net)), c: stats.net >= 0 ? P.credit : P.debit, s: stats.net >= 0 ? "you saved" : "spent over income" },
+          { l: "avg daily spend", v: fmt(Math.round(stats.avgDaily)), c: P.ink, s: "on active days" },
+        ].map((k) => (
+          <Card key={k.l}>
+            <Label>{k.l}</Label>
+            <div style={{ fontSize: 22, fontWeight: 700, color: k.c, marginTop: 6, fontFamily: MONO }}>{k.v}</div>
+            <div style={{ color: P.sub, fontSize: 12, marginTop: 2 }}>{k.s}</div>
+          </Card>
+        ))}
+      </div>
+
+      {stats.biggest && (
+        <Card style={{ borderLeft: `3px solid ${P.accent}` }}>
+          <Label>biggest single debit</Label>
+          <div style={{ marginTop: 6, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 14 }}>{stats.biggest.desc.slice(0, 70)}</span>
+            <span style={{ fontFamily: MONO, fontWeight: 700, color: P.debit }}>{fmt(stats.biggest.amount, true)}</span>
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}
