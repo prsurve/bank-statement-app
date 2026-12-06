@@ -42,7 +42,7 @@ export const extractLast4 = (d) => { for (const re of LAST4) { const m = String(
 /** { issuer, cobrand, bank } for a lower-cased narration (UPI handles are stripped first). */
 export function matchIssuer(d) {
   // drop UPI handles (name@bank) and IFSC-like codes (hdfc0merupi) so they never read as an issuer
-  const clean = String(d).replace(/[a-z0-9._]+@[a-z0-9]+/g, " ").replace(/(?:^|[^a-z0-9])[a-z]{4}0[a-z0-9]{5,6}(?![a-z0-9])/g, " ");
+  const clean = String(d).replace(/[a-z0-9._*]*@\s*[a-z0-9]+/g, " ").replace(/(?:^|[^a-z0-9])[a-z]{4}0[a-z0-9]{5,6}(?![a-z0-9])/g, " ");
   for (const i of ISSUERS) if (i.cobrands.some((r) => r.test(clean))) return { issuer: i, cobrand: true, bank: false, clean };
   for (const i of ISSUERS) if (i.patterns.some((r) => r.test(clean))) return { issuer: i, cobrand: false, bank: i.bank.some((r) => r.test(clean)), cardName: i.cardNames.some((r) => r.test(clean)), clean };
   return { issuer: null, cobrand: false, bank: false, clean };

@@ -269,3 +269,11 @@ describe("narration shapes seen in real UPI statements (rewritten synthetic)", (
     expect(cards[0].name).toBe("Cards paid via CRED");
   });
 });
+
+describe("PDF text quirks: masked VPAs and a space after the @", () => {
+  it("a wrapped handle ('@ hdfcbank') is still stripped", () => {
+    expect(det("UPI-AUTOPAY-APPLE MEDIA SERVICES-**************bdsi@ hdfcbank-HDFC0MERUPI-123456789012-EXECUTION").isCardPayment).toBe(false);
+    expect(det("UPI-AUTOPAY-Google-*******1.bd@ axisbank-UTIB0000001--MandateExecute").isCardPayment).toBe(false);
+    expect(det("UPI-CRED Club-*****club@ axisb-UTIB0000001--paymen t on CRED").isCardPayment).toBe(true);
+  });
+});
