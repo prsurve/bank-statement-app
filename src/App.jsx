@@ -232,7 +232,7 @@ export default function BankStatementAnalyzer() {
     const isMerging = files.length > 1 || (appendMode && !!txns);
     const sorted = (isMerging ? dedupeExact(accumulated) : accumulated).sort((a, b) => a.date - b.date);
     sorted.forEach((t, idx) => { t.id = idx; });
-    const deduped = applyReversals(sorted, { isCandidate: (t) => t.category === "Credit Card Bill" }); // failed card payments paired with their returns, so a reversal is not income
+    const deduped = applyReversals(sorted); // a debit and the credit that undid it (or passed it through) leave spending and income
     setLoading(false);
 
     if (!deduped.length) {

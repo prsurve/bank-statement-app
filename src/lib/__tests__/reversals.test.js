@@ -38,7 +38,7 @@ describe("pairReversals", () => {
     expect(s.grossCr).toBe(0);
     expect(s.grossDr).toBe(500);
   });
-  it("does not pair two different references of the same amount", () => expect(pairReversals([out(2, "100000000011"), back(2, "100000000012")])).toEqual([]));
+  it("does not pair two different references of the same amount", () => expect(pairReversals([out(2, "100000000011"), back(2, "100000000012")], { passThrough: false })).toEqual([]));
   it("a number printed on many rows is not evidence", () => {
     const acct = "99999999999999";
     const a = tx(1, "x", 100, "debit", { refs: [acct] }), b = tx(2, "y", 100, "debit", { refs: [acct] }), c = tx(3, "z", 100, "credit", { refs: [acct] });
@@ -57,4 +57,28 @@ describe("pairReversals", () => {
     const other = out(2, "100000000099");
     expect(pairReversals([d, other, c])).toHaveLength(1);
   });
+});
+
+describe("any debit and credit pair (step 10)", () => {
+  const shopOut = (day, amt, ref) => tx(day, `UPI-ACME SHOP-*****@ybl-YESB0YBLUPI-${ref}-Payment`, amt, "debit", { refs: [ref] });
+  const shopBack = (day, amt, ref) => tx(day, `UPI-ACME SHOP-*****@ybl-YESB0YBLUPI-${ref}-Refund`, amt, "credit", { refs: [ref] });
+  it("pairs a refund to any merchant by reference", () => expect(pairReversals([shopOut(1, 640, "100000000050"), shopBack(3, 640, "100000000050")])).toMatchObject([{ by: "ref" }]));
+  it("pairs a refund from the same shop by amount and date when the reference differs", () => expect(pairReversals([shopOut(1, 640, "100000000051"), shopBack(2, 640, "100000000052")])).toMatchObject([{ by: "amount + date" }]));
+
+  const friend = (day, amt) => tx(day, "UPI-RAVI KUMAR TEST-*****5678@oksbi-SBIN0000471-100000000060-UPI", amt, "credit");
+  const vendor = (day, amt) => tx(day, "UPI-STATE TOURISM CORP-*****@ypbiz-YESB0MGSUPI-100000000061-Pay", amt, "debit");
+  it("pass-through: a person sends 9870 and the same 9870 goes to a business that day", () => {
+    const pairs = pairReversals([friend(5, 9870), vendor(5, 9870)]);
+    expect(pairs).toMatchObject([{ by: "pass-through" }]);
+    const rows = applyReversals([friend(5, 9870), vendor(5, 9870)]);
+    expect(rows.every((t) => t.category === REVERSED && t.reversedBy === "pass-through")).toBe(true);
+  });
+  it("pass-through never pairs small amounts, different days, ambiguous candidates or person-to-person", () => {
+    expect(pairReversals([friend(5, 500), vendor(5, 500)])).toEqual([]);
+    expect(pairReversals([friend(5, 9870), vendor(6, 9870)])).toEqual([]);
+    expect(pairReversals([friend(5, 9870), friend(5, 9870), vendor(5, 9870)])).toEqual([]);
+    const p2p = tx(5, "UPI-SITA TEST-*****1@oksbi-SBIN0000471-100000000062-UPI", 9870, "debit");
+    expect(pairReversals([friend(5, 9870), p2p])).toEqual([]);
+  });
+  it("can be switched off", () => expect(pairReversals([friend(5, 9870), vendor(5, 9870)], { passThrough: false })).toEqual([]));
 });

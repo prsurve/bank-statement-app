@@ -1,5 +1,6 @@
 import { dayDiff } from "./dates.js";
 import { normalizeMerchant, UNKNOWN_MERCHANT } from "./merchant.js";
+import { parseUpi } from "./upi-in.js";
 
 /* Pairing a debit with the credit that undid it, so a failed payment and its refund cancel out
    instead of showing up as spending plus income. Pure functions.
@@ -17,6 +18,7 @@ const REVERSAL_WORD = /(?:^|[^a-z])(?:reversal|reversed|rev|refund(?:ed)?|return
 const SAME = 0.01;
 const WINDOW_DAYS = 3; // amount + date fallback
 const REF_WINDOW_DAYS = 30; // a shared reference can be matched further apart
+const PASS_MIN = 1000; // smaller equal-amount coincidences are far too common to pair
 
 // PDF parsing strips long reference numbers out of the narration but keeps them in t.refs; CSV rows still carry them in the text
 const refsOf = (t) => new Set(t.refs && t.refs.length ? t.refs : [...String(t.desc || "").matchAll(RRN)].map((m) => m[1]));
@@ -31,7 +33,7 @@ function refIndex(txns) {
  * Find reversal pairs. `isCandidate(debit)` limits which debits are considered (default: all).
  * Returns [{ debit, credit, by: "ref" | "amount + date" }].
  */
-export function pairReversals(txns, { isCandidate = () => true } = {}) {
+export function pairReversals(txns, { isCandidate = () => true, passThrough = true } = {}) {
   const pairs = [];
   const used = new Set();
   const debits = txns.filter((t) => t.type === "debit" && isCandidate(t));
@@ -55,6 +57,18 @@ export function pairReversals(txns, { isCandidate = () => true } = {}) {
       .filter((x) => !used.has(x) && Math.abs(x.amount - d.amount) <= SAME && dayDiff(d.date, x.date) >= 0 && dayDiff(d.date, x.date) <= WINDOW_DAYS && (REVERSAL_WORD.test(x.desc) || (dm && normalizeMerchant(x.merchant) === dm)))
       .sort((a, b) => dayDiff(d.date, a.date) - dayDiff(d.date, b.date))[0];
     if (c) { pairs.push({ debit: d, credit: c, by: "amount + date" }); used.add(d); used.add(c); }
+  }
+  // 3. pass-through: a person sends you money and the same amount goes to a business the same day (you paid on their behalf).
+  //    Only when it is unambiguous: one candidate on each side, exact amount, UPI person in, UPI business out.
+  if (passThrough) {
+    const kindOf = (t) => (parseUpi(t.desc) || {}).kind;
+    const ins = credits.filter((c) => !used.has(c) && c.amount >= PASS_MIN && kindOf(c) === "person");
+    const outs = debits.filter((d) => !used.has(d) && d.amount >= PASS_MIN && kindOf(d) === "merchant");
+    for (const c of ins) {
+      const m = outs.filter((d) => !used.has(d) && Math.abs(d.amount - c.amount) <= SAME && d.date.getTime() === c.date.getTime());
+      const rivals = ins.filter((x) => !used.has(x) && Math.abs(x.amount - c.amount) <= SAME && x.date.getTime() === c.date.getTime());
+      if (m.length === 1 && rivals.length === 1) { pairs.push({ debit: m[0], credit: c, by: "pass-through" }); used.add(m[0]); used.add(c); }
+    }
   }
   return pairs;
 }
