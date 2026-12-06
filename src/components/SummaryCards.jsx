@@ -24,6 +24,11 @@ export default function SummaryCards({ stats, fmt, excludeNonSpend, setExcludeNo
             {stats.cardBills > 0 && <span style={{ color: cardColor }}> · ▣ card bills {fmt(stats.cardBills)}</span>}
           </span>
         </div>
+        {stats.moved && stats.moved.out + stats.moved.in > 0 && (
+          <div style={{ marginTop: 6, fontSize: 12, fontFamily: MONO, color: P.sub }}>
+            ⇄ moved between your accounts/wallets: out {fmt(stats.moved.out)} · in {fmt(stats.moved.in)} (not counted as spending or income)
+          </div>
+        )}
       </Card>
 
       {/* stat cards */}

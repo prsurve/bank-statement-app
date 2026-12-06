@@ -2,6 +2,7 @@ import { categorize } from "./categories.js";
 import { detectCurrency } from "./currency.js";
 import { parseDate, toNumber, merchantOf, detectDateOrder } from "./parse.js";
 import { parseSummary } from "./reconcile.js";
+import { parseHolder } from "./own-accounts.js";
 import { joinWrapped, columnLimit } from "./narration-join.js";
 
 /* ---------- PDF support (pdfjs-dist, bundled and lazy-loaded only when a PDF is opened) ---------- */
@@ -102,7 +103,7 @@ export function extractRawRows(pages) {
   }
   const limit = columnLimit(rows);
   for (const r of rows) r.narration = joinWrapped(r.lines, limit);
-  return { rows, summary: parseSummary(summaryLines), colX };
+  return { rows, summary: parseSummary(summaryLines), holder: parseHolder(summaryLines), colX };
 }
 
 export async function parsePdf(arrayBuffer, password) {
@@ -133,7 +134,7 @@ export async function parsePdf(arrayBuffer, password) {
     }
     pages.push(items);
   }
-  const { rows: rawRows, summary, colX } = extractRawRows(pages);
+  const { rows: rawRows, summary, holder, colX } = extractRawRows(pages);
 
   if (!sawAnyText) return { error: "This PDF has no selectable text (it's likely a scanned image). Download the statement again from NetBanking as Delimited/Excel instead." };
 
@@ -199,7 +200,7 @@ export async function parsePdf(arrayBuffer, password) {
 
   if (!txns.length) return { error: "Opened the PDF but couldn't find transaction rows in it. Try downloading the statement from NetBanking as Delimited (CSV) or Excel instead — those always work." };
   txns.sort((a, b) => a.date - b.date);
-  return { txns, currency: detectCurrency(textSample), summary };
+  return { txns, currency: detectCurrency(textSample), summary, holder };
 }
 
 /** Plain text lines of a PDF (grouped by baseline), for credit card statements. Same password handling as parsePdf. */

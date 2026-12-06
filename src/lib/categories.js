@@ -2,6 +2,7 @@ import { isInvestmentNarration } from "./invest-in.js";
 import { isCardBillNarration, isCardCreditNarration } from "./cards-in.js";
 import { parseUpi } from "./upi-in.js";
 import { classifyForex, FX_CAT, TCS_CAT } from "./forex-in.js";
+import { MOVED_CAT } from "./own-accounts.js";
 
 /* ---------- categories (keyword lists mix Indian and global brands/terms so the
    app works for statements from any country, not just HDFC/India) ---------- */
@@ -38,6 +39,8 @@ export const CATS = [
   { name: "Transfers", color: "#90A4AE", keys: [] },
   // a payment that failed and came back (or was passed straight on): both rows leave spending and income
   { name: "Reversed", color: "#B8C2CC", keys: [] },
+  // your own money going between your accounts and wallets (UPI Lite top-ups, a transfer to yourself): not spending, not income
+  { name: MOVED_CAT, color: "#A5B4C0", keys: [] },
   { name: "Other", color: "#78909C", keys: [] },
 ];
 export const CREDIT_CATS = [
@@ -50,6 +53,7 @@ export const CREDIT_CATS = [
   { name: "Investment Returns", color: "#5C6BC0", keys: [] },
   { name: "Money Received", color: "#4FC3F7", keys: [] },
   { name: "Reversed", color: "#B8C2CC", keys: [] },
+  { name: MOVED_CAT, color: "#A5B4C0", keys: [] },
 ];
 export const catColor = (n) => (CATS.find((c) => c.name === n) || {}).color || "#78909C";
 export const creditCatColor = (n) => (CREDIT_CATS.find((c) => c.name === n) || {}).color || "#78909C";
@@ -72,6 +76,8 @@ const TRANSFER_RE = compileKeys(["upi","imps","neft","rtgs","paytm","phonepe","g
 export function categorize(desc, isCredit) {
   const d = (desc || "").toLowerCase();
   if (isCredit) {
+    const wu = parseUpi(d);
+    if (wu && wu.kind === "wallet") return MOVED_CAT;
     if (isInvestmentNarration(d, "credit")) return "Investment Returns";
     if (isCardCreditNarration(d)) return "Card Credits";
     for (const c of CREDIT_CATS) if (c.re && c.re.test(d)) return c.name;
@@ -88,7 +94,8 @@ export function categorize(desc, isCredit) {
     if (c.re && c.re.test(text)) return c.name;
   }
   if (u) {
-    if (u.kind === "wallet" || u.kind === "person") return "Transfers"; // P2P and own wallet
+    if (u.kind === "wallet") return MOVED_CAT; // your own money into a wallet
+    if (u.kind === "person") return "Transfers"; // P2P
     return UPI_UNCAT; // a business (or an unnamed payee): spending, labelled by the user later
   }
   if (TRANSFER_RE.test(d)) return "Transfers";

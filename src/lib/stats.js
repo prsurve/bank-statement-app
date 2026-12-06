@@ -5,6 +5,7 @@ import { detectSubscriptions } from "./subscriptions.js";
     purchases that are counted when they happen, so they are shown as their own segment and left out of spending by default. */
 export const NON_SPEND_CATS = ["Transfers", "Investments", "Foreign remittance (LRS)", "TCS (claimable)"];
 export const CARD_BILL_CAT = "Credit Card Bill";
+export const MOVED_CATS = ["Moved between your accounts/wallets"]; // your own money between your accounts and wallets: neither spent nor earned
 export const REVERSED_CAT = "Reversed"; // a debit and the credit that undid it: neither is spending or income
 
 /* ---------- repeat-payment detection (same merchant, similar amount, 2+ times) ---------- */
@@ -33,7 +34,9 @@ export function findRepeatPayments(debits) {
 export function computeStats(txns, dfmt, { excludeNonSpend = false, countCardBills = false, mfmt = (d) => monthKey(d) } = {}) {
   if (!txns || !txns.length) return null;
   const everyRow = txns;
-  txns = txns.filter((t) => t.category !== REVERSED_CAT);
+  const moved = { out: 0, in: 0 };
+  for (const t of txns) if (MOVED_CATS.includes(t.category)) moved[t.type === "debit" ? "out" : "in"] += t.amount;
+  txns = txns.filter((t) => t.category !== REVERSED_CAT && !MOVED_CATS.includes(t.category));
   if (!txns.length) return null;
     const credits = txns.filter((t) => t.type === "credit");
     const debits = txns.filter((t) => t.type === "debit");
@@ -91,5 +94,5 @@ export function computeStats(txns, dfmt, { excludeNonSpend = false, countCardBil
     const avgDaily = totalDr / Math.max(dayData.length, 1);
     const from = txns[0].date, to = txns[txns.length - 1].date;
 
-    return { totalCr, grossCr, returnsCr, cardCr, cardBills, directDr: grossDr - cardBills, totalDr, grossDr, excludedDr: grossDr - totalDr, net: totalCr - totalDr, monthData, subscriptions, catData, creditData, balanceSeries, repeatPayments, dayData, topMerch, biggest, avgDaily, from, to, count: txns.length, drCount: debits.length, crCount: credits.length };
+    return { moved, totalCr, grossCr, returnsCr, cardCr, cardBills, directDr: grossDr - cardBills, totalDr, grossDr, excludedDr: grossDr - totalDr, net: totalCr - totalDr, monthData, subscriptions, catData, creditData, balanceSeries, repeatPayments, dayData, topMerch, biggest, avgDaily, from, to, count: txns.length, drCount: debits.length, crCount: credits.length };
 }

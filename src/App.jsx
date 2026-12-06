@@ -5,6 +5,7 @@ import { buildTxns } from "./lib/parse.js";
 import { parsePdf, extractPdfLines } from "./lib/pdf.js";
 import { reconcile } from "./lib/reconcile.js";
 import { applyReversals } from "./lib/reversals.js";
+import { markOwnAccounts } from "./lib/own-accounts.js";
 import ReconBadge from "./components/ReconBadge.jsx";
 import { currencyByCode, defaultCurrency, mixedCurrencyWarning } from "./lib/currency.js";
 import { downloadBlob } from "./lib/download.js";
@@ -212,7 +213,7 @@ export default function BankStatementAnalyzer() {
         }
         if (res.error) { failed.push(`${file.name}: ${res.error}`); continue; }
         reports.push({ name: file.name, ...reconcile(res.txns, res.summary) }); // always computed, always shown
-        accumulated.push(...applyRules(res.txns.map((x) => ({ ...x, source: file.name })), rules)); // remembered rules run after the built-in categorizer, only on new rows
+        accumulated.push(...markOwnAccounts(applyRules(res.txns.map((x) => ({ ...x, source: file.name })), rules), res.holder)); // own-account moves leave spending and income // remembered rules run after the built-in categorizer, only on new rows
         if (res.txns.length) {
           const times = res.txns.map((t) => +t.date);
           fileRanges.push({ name: file.name, from: Math.min(...times), to: Math.max(...times) });
