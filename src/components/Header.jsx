@@ -1,6 +1,7 @@
 import { Card, Label, MONO, useTheme } from "../theme.jsx";
 import FeedbackPopover from "./FeedbackPopover.jsx";
 import ExportPopover from "./ExportPopover.jsx";
+import { usePopover } from "./usePopover.js";
 
 export default function Header({
   themeMode, onToggleTheme, aboutOpen, setAboutOpen, fbOpen, setFbOpen,
@@ -8,6 +9,9 @@ export default function Header({
   exportProps,
 }) {
   const P = useTheme();
+  const about = usePopover(aboutOpen, () => setAboutOpen(false));
+  const feedback = usePopover(fbOpen, () => setFbOpen(false));
+  const exporter = usePopover(exportOpen, () => setExportOpen(false));
   return (
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
@@ -17,9 +21,9 @@ export default function Header({
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", position: "relative" }}>
           <div style={{ position: "relative" }}>
-            <button className="chip" onClick={() => { setAboutOpen((v) => !v); setFbOpen(false); }}>ℹ︎ about</button>
+            <button ref={about.triggerRef} className="chip" aria-expanded={aboutOpen} aria-haspopup="dialog" onClick={() => { setAboutOpen((v) => !v); setFbOpen(false); }}>ℹ︎ about</button>
             {aboutOpen && (
-              <Card style={{ position: "absolute", top: "calc(100% + 8px)", left: 0, zIndex: 20, width: 300, padding: 14 }}>
+              <Card panelRef={about.panelRef} role="dialog" aria-label="About Ledger Lens" style={{ position: "absolute", top: "calc(100% + 8px)", left: 0, zIndex: 20, width: 300, padding: 14 }}>
                 <Label>what this does</Label>
                 <ul style={{ margin: "8px 0 0", padding: "0 0 0 18px", fontSize: 13, lineHeight: 1.6 }}>
                   <li>Parses CSV, Excel and PDF (incl. password-protected) bank statements from most banks, in most currencies</li>
@@ -37,18 +41,18 @@ export default function Header({
           <button className="chip" title={themeMode === "light" ? "Switch to dark theme" : "Switch to light theme"} onClick={onToggleTheme}>
             {themeMode === "light" ? "☀︎ light" : "☾ dark"}
           </button>
-          <button className="chip" onClick={() => { setFbOpen((v) => !v); setAboutOpen(false); }}>💬 feedback</button>
+          <button ref={feedback.triggerRef} className="chip" aria-expanded={fbOpen} aria-haspopup="dialog" onClick={() => { setFbOpen((v) => !v); setAboutOpen(false); }}>💬 feedback</button>
 
-          {fbOpen && <FeedbackPopover onClose={() => setFbOpen(false)} />}
+          {fbOpen && <FeedbackPopover panelRef={feedback.panelRef} onClose={() => setFbOpen(false)} />}
 
           {hasData && (
             <div style={{ display: "flex", gap: 8, position: "relative" }}>
               <button className="chip" onClick={() => addMoreRef.current && addMoreRef.current.click()}>+ add statement</button>
               <input ref={addMoreRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" multiple style={{ display: "none" }}
                 onChange={(e) => { const files = Array.from(e.target.files); e.target.value = ""; onAddFiles(files); }} />
-              <button className="chip" onClick={() => setExportOpen((v) => !v)}>↓ export</button>
+              <button ref={exporter.triggerRef} className="chip" aria-expanded={exportOpen} aria-haspopup="dialog" onClick={() => setExportOpen((v) => !v)}>↓ export</button>
               <button className="chip" onClick={onNewFile}>new file</button>
-              {exportOpen && <ExportPopover {...exportProps} />}
+              {exportOpen && <ExportPopover panelRef={exporter.panelRef} {...exportProps} />}
             </div>
           )}
         </div>

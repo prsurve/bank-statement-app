@@ -1,8 +1,8 @@
 import { Card, Label } from "../theme.jsx";
 
-export default function ExportPopover({ filtersActive, scope, setScope, visibleCount, totalCount, onExport }) {
+export default function ExportPopover({ filtersActive, scope, setScope, visibleCount, totalCount, onExport, panelRef }) {
   return (
-    <Card style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 10, width: 240, padding: 14 }}>
+    <Card panelRef={panelRef} role="dialog" aria-label="Export transactions" style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 10, width: 240, padding: 14 }}>
       {filtersActive && (
         <div style={{ marginBottom: 10 }}>
           <Label>scope</Label>

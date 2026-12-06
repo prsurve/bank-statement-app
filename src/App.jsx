@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useDeferredValue } from "react";
 import Papa from "papaparse";
 import { DARK, LIGHT, ThemeCtx, Card, GlobalStyle, MONO } from "./theme.jsx";
 import { buildTxns } from "./lib/parse.js";
@@ -216,12 +216,14 @@ export default function BankStatementAnalyzer() {
   /* ----- derived data ----- */
   const stats = useMemo(() => computeStats(txns, dfmt), [txns, dfmt]);
 
+  const deferredSearch = useDeferredValue(search); // keeps typing responsive on very large statements
   const visible = useMemo(() => {
     if (!txns) return [];
-    let list = txns.filter((t) => {
+    const q = deferredSearch.toLowerCase(); // lowercased once per pass, not once per row
+    const list = txns.filter((t) => {
       if (typeFilter !== "all" && t.type !== typeFilter) return false;
       if (catFilter && t.category !== catFilter) return false;
-      if (search && !(t.desc.toLowerCase().includes(search.toLowerCase()) || t.category.toLowerCase().includes(search.toLowerCase()))) return false;
+      if (q && !(t.desc.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))) return false;
       return true;
     });
     const [k, dir] = sortBy.split("-");
@@ -230,7 +232,7 @@ export default function BankStatementAnalyzer() {
       return dir === "asc" ? v : -v;
     });
     return list;
-  }, [txns, search, typeFilter, catFilter, sortBy]);
+  }, [txns, deferredSearch, typeFilter, catFilter, sortBy]);
 
   function setCategory(id, cat) {
     setTxns((prev) => prev.map((t) => (t.id === id ? { ...t, category: cat } : t)));

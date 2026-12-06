@@ -11,6 +11,7 @@ export const DARK = {
   credit: "#3ECF8E",
   debit: "#FF6B5E",
   accent: "#F5C451",
+  onAccent: "#14100A",
 };
 export const LIGHT = {
   bg: "#F5F7F6",
@@ -19,9 +20,11 @@ export const LIGHT = {
   line: "#DCE3DF",
   ink: "#13201B",
   sub: "#5B6E66",
-  credit: "#1B8F5A",
-  debit: "#D14438",
-  accent: "#B9860B",
+  // credit / debit / accent darkened so text meets WCAG AA (4.5:1) on every light surface
+  credit: "#167A4C",
+  debit: "#C2392E",
+  accent: "#8A6200",
+  onAccent: "#FFFFFF",
 };
 export const ThemeCtx = createContext(DARK);
 export const useTheme = () => useContext(ThemeCtx);
@@ -29,10 +32,10 @@ export const useTheme = () => useContext(ThemeCtx);
 export const MONO = "'IBM Plex Mono', monospace";
 
 /* ---------- small UI atoms ---------- */
-export const Card = ({ children, style }) => {
+export const Card = ({ children, style, panelRef, ...rest }) => {
   const P = useTheme();
   const b = `1px solid ${P.line}`;
-  return <div style={{ background: P.panel, borderTop: b, borderRight: b, borderBottom: b, borderLeft: b, borderRadius: 14, padding: 18, ...style }}>{children}</div>;
+  return <div ref={panelRef} tabIndex={panelRef ? -1 : undefined} {...rest} style={{ background: P.panel, borderTop: b, borderRight: b, borderBottom: b, borderLeft: b, borderRadius: 14, padding: 18, ...style }}>{children}</div>;
 };
 export const Label = ({ children }) => {
   const P = useTheme();
@@ -51,7 +54,8 @@ export function GlobalStyle({ P }) {
         @media (max-width: 820px) { .grid-main { grid-template-columns: 1fr; } }
         .row:hover { background: ${P.panel2}; }
         .chip { cursor: pointer; border: 1px solid ${P.line}; border-radius: 999px; padding: 4px 12px; font-size: 12px; background: transparent; color: ${P.sub}; font-family: 'IBM Plex Mono', monospace; }
-        .chip.on { background: ${P.accent}; color: #14100a; border-color: ${P.accent}; font-weight: 600; }
+        .chip.on { background: ${P.accent}; color: ${P.onAccent}; border-color: ${P.accent}; font-weight: 600; }
+        .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
       `}</style>
   );

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Card, Label, useTheme } from "../theme.jsx";
 
-export default function FeedbackPopover({ onClose }) {
+export default function FeedbackPopover({ onClose, panelRef }) {
   const P = useTheme();
   const [msg, setMsg] = useState("");
   const [email, setEmail] = useState("");
@@ -28,7 +28,7 @@ export default function FeedbackPopover({ onClose }) {
 
   const field = { marginTop: 8, width: "100%", background: P.panel2, border: `1px solid ${P.line}`, borderRadius: 8, color: P.ink, padding: "8px 10px", fontSize: 13 };
   return (
-    <Card style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 20, width: 280, padding: 14 }}>
+    <Card panelRef={panelRef} role="dialog" aria-label="Send feedback" style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 20, width: 280, padding: 14 }}>
       <Label>send feedback</Label>
       {status === "sent" ? (
         <div style={{ marginTop: 10, fontSize: 13 }}>

@@ -5,13 +5,18 @@ export default function UploadZone({ onFiles, onSample }) {
   const P = useTheme();
   const inputRef = useRef(null);
   const [drag, setDrag] = useState(false);
+  const open = () => inputRef.current && inputRef.current.click();
   return (
     <div>
       <div
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); onFiles(e.dataTransfer.files); }}
-        onClick={() => inputRef.current && inputRef.current.click()}
+        onClick={open}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }}
+        role="button"
+        tabIndex={0}
+        aria-label="Choose bank statement files to upload, or drop them here"
         style={{
           border: `2px dashed ${drag ? P.accent : P.line}`, borderRadius: 18, padding: "56px 24px",
           textAlign: "center", cursor: "pointer", background: drag ? P.panel2 : P.panel, transition: "all .15s",
@@ -26,7 +31,7 @@ export default function UploadZone({ onFiles, onSample }) {
           Everything runs in your browser; nothing is uploaded, and your statement and password never leave your device.
         </div>
         <div style={{ marginTop: 16 }}>
-          <span className="chip on">choose file(s)</span>
+          <span className="chip on" aria-hidden="true">choose file(s)</span>
         </div>
         <input ref={inputRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" multiple style={{ display: "none" }}
           onChange={(e) => { const files = Array.from(e.target.files); e.target.value = ""; onFiles(files); }} />
