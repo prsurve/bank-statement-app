@@ -32,10 +32,10 @@ export function buildPdfSummary(txns, currency, { excludeNonSpend = false } = {}
     range: `${dateFmt(s.from)} - ${dateFmt(s.to)}  |  ${s.count} transactions  |  currency: ${currency.code}`,
     totals: [
       { label: "Money in", value: money(s.totalCr, 2) },
-      { label: excludeNonSpend ? "Spending (excl. transfers & investments)" : "Money out", value: money(s.totalDr, 2) },
+      { label: excludeNonSpend ? "Spending (excl. transfers, investments & card bills)" : "Money out", value: money(s.totalDr, 2) },
       { label: "Net for period", value: (s.net < 0 ? "-" : "+") + money(Math.abs(s.net), 2) },
     ],
-    note: excludeNonSpend && s.excludedDr > 0 ? `Excludes ${money(s.excludedDr, 2)} of transfers and investments from spending.` : "",
+    note: excludeNonSpend && s.excludedDr > 0 ? `Excludes ${money(s.excludedDr, 2)} of transfers, investments and card bills from spending.` : "",
     categories: s.catData.slice(0, 8).map((c) => [c.name, money(c.value, 2), `${((c.value / spendTotal) * 100).toFixed(1)}%`]),
     subscriptions: s.subscriptions.slice(0, 12).map((x) => [
       x.name, CADENCE_LABEL[x.cadence], money(x.typical, 2), dateFmt(x.last), money(x.yearlyCost, 0),
@@ -43,7 +43,7 @@ export function buildPdfSummary(txns, currency, { excludeNonSpend = false } = {}
   };
 }
 
-export async function exportPdf(txns, currency, { excludeNonSpend, filename }) {
+export async function exportPdf(txns, currency, { excludeNonSpend, filename, india = null }) {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ orientation: "landscape" });
   const summary = buildPdfSummary(txns, currency, { excludeNonSpend });
@@ -89,6 +89,26 @@ export async function exportPdf(txns, currency, { excludeNonSpend, filename }) {
       doc.text("No recurring subscriptions detected.", 14, y + 2);
       doc.setTextColor(0);
     }
+    doc.addPage();
+  }
+  if (india) {
+    // month comparison page, then the FY tax summary (rupee amounts printed with the INR code)
+    const c = india.comparison;
+    doc.setFontSize(16); doc.text(c.title, 14, 16);
+    doc.setFontSize(9); doc.setTextColor(110); if (c.note) doc.text(c.note, 14, 22); doc.setTextColor(0);
+    autoTable(doc, { startY: 26, head: [["", ...c.columns, "Change"]], body: c.headline, styles: { fontSize: 9 }, headStyles: head, columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" } }, margin: { left: 14 } });
+    autoTable(doc, { startY: doc.lastAutoTable.finalY + 6, head: [["Category", ...c.columns, "Change"]], body: c.categories, styles: { fontSize: 9 }, headStyles: head, columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" } }, margin: { left: 14 } });
+    if (c.insights.length) {
+      let y = doc.lastAutoTable.finalY + 10;
+      doc.setFontSize(11); doc.text("What changed", 14, y);
+      doc.setFontSize(9);
+      for (const line of c.insights) { y += 6; doc.text(doc.splitTextToSize("- " + line, 260), 14, y); }
+    }
+    doc.addPage();
+    const x = india.tax;
+    doc.setFontSize(16); doc.text(x.title, 14, 16);
+    autoTable(doc, { startY: 22, head: [["Head", "Amount", "Detail"]], body: x.rows, styles: { fontSize: 9 }, headStyles: head, columnStyles: { 1: { halign: "right" } }, margin: { left: 14 } });
+    doc.setFontSize(9); doc.setTextColor(110); doc.text(x.note, 14, doc.lastAutoTable.finalY + 8); doc.setTextColor(0);
     doc.addPage();
   }
   doc.setFontSize(14);

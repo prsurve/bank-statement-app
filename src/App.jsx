@@ -13,6 +13,10 @@ import { monthOverMonth } from "./lib/insights.js";
 import { loadRules, saveRules, upsertRule, deleteRule, applyRules, ruleFor } from "./lib/rules.js";
 import { loadBudgets, saveBudgets, budgetProgress } from "./lib/budgets.js";
 import { readJSON, writeJSON } from "./lib/storage.js";
+import { groupByMonth } from "./lib/compare-in.js";
+import { analyzeInvestments } from "./lib/invest-in.js";
+import { normalizeMerchant } from "./lib/merchant.js";
+import { matrixRows, matrixWorkbook, buildIndiaPdfData } from "./lib/compare-export.js";
 import Header from "./components/Header.jsx";
 import UploadZone from "./components/UploadZone.jsx";
 import PasswordPrompt from "./components/PasswordPrompt.jsx";
@@ -24,6 +28,7 @@ import Subscriptions from "./components/Subscriptions.jsx";
 import MonthOverMonth from "./components/MonthOverMonth.jsx";
 import Budgets from "./components/Budgets.jsx";
 import RulePrompt from "./components/RulePrompt.jsx";
+import MonthCompare from "./components/MonthCompare.jsx";
 import TransactionsTable from "./components/TransactionsTable.jsx";
 
 /* ================================================================ */
@@ -61,6 +66,10 @@ export default function BankStatementAnalyzer() {
   const [rules, setRules] = useState(() => loadRules());
   const [pendingRule, setPendingRule] = useState(null); // offered after a manual category change
   const [budgets, setBudgets] = useState(() => loadBudgets());
+  const [platformFilter, setPlatformFilter] = useState(null); // { id, name } from the investments card
+  const [view, setView] = useState("dashboard"); // "dashboard" | "compare"
+  const [cmpSettings, setCmpSettings] = useState(() => ({ alignSalary: true, excludeCardBills: true, excludeInvestments: true, homeLoanPrincipal: 0, ...readJSON("ledgerlens-compare", {}) }));
+  useEffect(() => { writeJSON("ledgerlens-compare", cmpSettings); }, [cmpSettings]);
   const [excludeNonSpend, setExcludeNonSpend] = useState(() => readJSON("ledgerlens-exclude-nonspend", true) !== false);
   useEffect(() => { writeJSON("ledgerlens-exclude-nonspend", excludeNonSpend); }, [excludeNonSpend]);
 
@@ -223,7 +232,7 @@ export default function BankStatementAnalyzer() {
     setFileName(files.length > 1 || (appendMode && txns) ? `${appendMode && txns ? "multiple" : files.length} statements merged` : files[0].name);
     setTxns(deduped);
     setCurrency(seenCurrencies[0] || defaultCurrency());
-    setCatFilter(null); setSearch(""); setTypeFilter("all");
+    setCatFilter(null); setPlatformFilter(null); setSearch(""); setTypeFilter("all");
     const msgs = [];
     if (failed.length) msgs.push(`Some files had issues and were skipped: ${failed.join(" · ")}`);
     if (overlapNote) msgs.push(overlapNote);
@@ -235,6 +244,10 @@ export default function BankStatementAnalyzer() {
   /* ----- derived data ----- */
   const stats = useMemo(() => computeStats(txns, dfmt, { excludeNonSpend, mfmt }), [txns, dfmt, mfmt, excludeNonSpend]);
   const mom = useMemo(() => (txns ? monthOverMonth(txns, { excludeNonSpend }) : null), [txns, excludeNonSpend]);
+  const invest = useMemo(() => (txns ? analyzeInvestments(txns, { rules }) : null), [txns, rules]);
+  const monthCount = useMemo(() => (txns ? groupByMonth(txns).length : 0), [txns]);
+  const showCompareTab = monthCount >= 2; // only when the data spans 2+ calendar months
+  const activeView = showCompareTab ? view : "dashboard";
   const budgetInfo = useMemo(() => (txns ? budgetProgress(txns, budgets) : null), [txns, budgets]);
 
   const deferredSearch = useDeferredValue(search); // keeps typing responsive on very large statements
@@ -244,6 +257,7 @@ export default function BankStatementAnalyzer() {
     const list = txns.filter((t) => {
       if (typeFilter !== "all" && t.type !== typeFilter) return false;
       if (catFilter && t.category !== catFilter) return false;
+      if (platformFilter && (invest?.classes.get(t)?.platform?.id !== platformFilter.id)) return false;
       if (q && !(t.desc.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))) return false;
       return true;
     });
@@ -253,7 +267,7 @@ export default function BankStatementAnalyzer() {
       return dir === "asc" ? v : -v;
     });
     return list;
-  }, [txns, deferredSearch, typeFilter, catFilter, sortBy]);
+  }, [txns, deferredSearch, typeFilter, catFilter, sortBy, platformFilter, invest]);
 
   function setCategory(id, cat) {
     const row = txns.find((t) => t.id === id);
@@ -272,6 +286,21 @@ export default function BankStatementAnalyzer() {
     setRules(next); saveRules(next);
     setTxns((prev) => applyRules(prev, [rule])); // all matching rows right away
     setPendingRule(null);
+  }
+
+  // "confirm" on a low-confidence investment: a Phase 5 rule, so it applies to every row from that merchant
+  function confirmInvestment(txn) {
+    const rule = { match: normalizeMerchant(txn.merchant), type: txn.type, category: txn.type === "credit" ? "Investment Returns" : "Investments" };
+    const next = upsertRule(rules, rule);
+    setRules(next); saveRules(next);
+    setTxns((prev) => applyRules(prev, [rule]));
+  }
+
+  function markRent(p) {
+    const rule = { match: p.key, type: "debit", category: "Rent & Housing" };
+    const next = upsertRule(rules, rule);
+    setRules(next); saveRules(next);
+    setTxns((prev) => applyRules(prev, [rule]));
   }
 
   function removeRule(index) {
@@ -302,13 +331,19 @@ export default function BankStatementAnalyzer() {
       XLSX.utils.book_append_sheet(wb, ws, "Transactions");
       XLSX.writeFile(wb, `categorized-statement${suffix}.xlsx`);
     } else if (format === "pdf") {
-      await exportPdf(source, currency, { excludeNonSpend, filename: `categorized-statement${suffix}.pdf` });
+      const india = buildIndiaPdfData(source, cmpSettings); // null unless the rows span 2+ months
+      await exportPdf(source, currency, { excludeNonSpend, filename: `categorized-statement${suffix}.pdf`, india });
+    } else if (format === "csv-months") {
+      downloadBlob(new Blob([Papa.unparse(matrixRows(txns, cmpSettings))], { type: "text/csv" }), "categories-by-month.csv");
+    } else if (format === "excel-months") {
+      const XLSX = await import("xlsx");
+      XLSX.writeFile(matrixWorkbook(XLSX, txns, cmpSettings), "categories-by-month.xlsx");
     }
     setExportOpen(false);
   }
 
   /* ================= RENDER ================= */
-  const filtersActive = !!(search || typeFilter !== "all" || catFilter);
+  const filtersActive = !!(search || typeFilter !== "all" || catFilter || platformFilter);
   return (
     <ThemeCtx.Provider value={P}>
     <div style={{ minHeight: "100vh", background: P.bg, color: P.ink, fontFamily: "'Space Grotesk', system-ui, sans-serif" }}>
@@ -320,9 +355,9 @@ export default function BankStatementAnalyzer() {
           aboutOpen={aboutOpen} setAboutOpen={setAboutOpen} fbOpen={fbOpen} setFbOpen={setFbOpen}
           rules={rules} onDeleteRule={removeRule}
           hasData={!!txns} addMoreRef={addMoreRef} onAddFiles={(f) => processFiles(f, true)}
-          onNewFile={() => { setTxns(null); setFileName(""); setError(""); setWarning(""); }}
+          onNewFile={() => { setPlatformFilter(null); setTxns(null); setFileName(""); setError(""); setWarning(""); }}
           exportOpen={exportOpen} setExportOpen={setExportOpen}
-          exportProps={{ filtersActive, scope: exportScope, setScope: setExportScope, visibleCount: visible.length, totalCount: txns ? txns.length : 0, onExport: doExport }}
+          exportProps={{ filtersActive, scope: exportScope, setScope: setExportScope, visibleCount: visible.length, totalCount: txns ? txns.length : 0, onExport: doExport, monthsAvailable: showCompareTab }}
         />
 
         {/* password / loading / error overlays — always available, not just on the
@@ -344,7 +379,7 @@ export default function BankStatementAnalyzer() {
 
         {!txns && (
           <UploadZone onFiles={(f) => processFiles(f, false)}
-            onSample={() => { setTxns(applyRules(sampleTxns(), rules)); setCurrency(currencyByCode("INR")); setFileName(""); setCatFilter(null); setSearch(""); setTypeFilter("all"); }} />
+            onSample={() => { setTxns(applyRules(sampleTxns(), rules)); setCurrency(currencyByCode("INR")); setFileName(""); setCatFilter(null); setPlatformFilter(null); setSearch(""); setTypeFilter("all"); }} />
         )}
 
         {txns && stats && (
@@ -360,6 +395,18 @@ export default function BankStatementAnalyzer() {
               </Card>
             )}
 
+            {showCompareTab && (
+              <div role="tablist" aria-label="Report view" style={{ display: "flex", gap: 8 }}>
+                {[["dashboard", "Dashboard"], ["compare", "Compare months"]].map(([id, label]) => (
+                  <button key={id} role="tab" aria-selected={activeView === id} className={`chip ${activeView === id ? "on" : ""}`} onClick={() => setView(id)}>{label}</button>
+                ))}
+              </div>
+            )}
+
+            {activeView === "compare" ? (
+              <MonthCompare txns={txns} invest={invest} settings={cmpSettings} setSettings={setCmpSettings} onMarkRent={markRent} setCategory={setCategory} dfmt={dfmt} />
+            ) : (
+            <>
             <SummaryCards stats={stats} fmt={fmt} excludeNonSpend={excludeNonSpend} setExcludeNonSpend={setExcludeNonSpend} />
 
             <div className="grid-main">
@@ -379,12 +426,15 @@ export default function BankStatementAnalyzer() {
             {stats.subscriptions.length > 0
               ? <Subscriptions items={stats.subscriptions} fmt={fmt} dateFmt={dateFmtFull} />
               : stats.repeatPayments.length > 0 && <RepeatPayments items={stats.repeatPayments} fmt={fmt} />}
-            {stats.invest && <Investments invest={stats.invest} catFilter={catFilter} setCatFilter={setCatFilter} fmt={fmt} />}
+            {invest && invest.classes.size > 0 && <Investments analysis={invest} fmt={fmt} mfmt={mfmt} platformFilter={platformFilter} setPlatformFilter={setPlatformFilter} onConfirm={confirmInvestment} />}
             <IncomePie data={stats.creditData} catFilter={catFilter} setCatFilter={setCatFilter} fmt={fmt} />
             {stats.balanceSeries.length > 1 && <BalanceChart data={stats.balanceSeries} fmt={fmt} />}
 
             <TransactionsTable visible={visible} search={search} setSearch={setSearch} typeFilter={typeFilter} setTypeFilter={setTypeFilter}
-              sortBy={sortBy} setSortBy={setSortBy} catFilter={catFilter} setCatFilter={setCatFilter} setCategory={setCategory} fmt={fmt} dfmt={dfmt} />
+              sortBy={sortBy} setSortBy={setSortBy} catFilter={catFilter} setCatFilter={setCatFilter} setCategory={setCategory} fmt={fmt} dfmt={dfmt}
+              title={platformFilter ? `${platformFilter.name} transactions` : "all transactions"} onClear={platformFilter ? () => setPlatformFilter(null) : null} />
+            </>
+            )}
           </div>
         )}
       </div>

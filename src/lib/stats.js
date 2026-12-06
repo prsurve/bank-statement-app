@@ -1,9 +1,8 @@
-import { investKind } from "./categories.js";
 import { dateKey, monthKey } from "./dates.js";
 import { detectSubscriptions } from "./subscriptions.js";
 
-/** Categories that move money around rather than spend it. */
-export const NON_SPEND_CATS = ["Transfers", "Investments"];
+/** Categories that move money around rather than spend it (card bills are paid for the purchases already counted). */
+export const NON_SPEND_CATS = ["Transfers", "Investments", "Credit Card Bill"];
 
 /* ---------- repeat-payment detection (same merchant, similar amount, 2+ times) ---------- */
 export function findRepeatPayments(debits) {
@@ -32,7 +31,10 @@ export function computeStats(txns, dfmt, { excludeNonSpend = false, mfmt = (d) =
   if (!txns || !txns.length) return null;
     const credits = txns.filter((t) => t.type === "credit");
     const debits = txns.filter((t) => t.type === "debit");
-    const totalCr = credits.reduce((s, t) => s + t.amount, 0);
+    const grossCr = credits.reduce((s, t) => s + t.amount, 0);
+    // investment returns (redemptions, broker payouts, dividends, refunds) are your own money coming back, not income
+    const returnsCr = credits.filter((t) => t.category === "Investment Returns").reduce((s, t) => s + t.amount, 0);
+    const totalCr = excludeNonSpend ? grossCr - returnsCr : grossCr;
     const grossDr = debits.reduce((s, t) => s + t.amount, 0);
     // "spending" optionally leaves out transfers and investments, which aren't money spent
     const spendDebits = excludeNonSpend ? debits.filter((t) => !NON_SPEND_CATS.includes(t.category)) : debits;
@@ -43,7 +45,7 @@ export function computeStats(txns, dfmt, { excludeNonSpend = false, mfmt = (d) =
     const catData = Object.entries(byCat).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 
     const byCreditCat = {};
-    credits.forEach((t) => { byCreditCat[t.category] = (byCreditCat[t.category] || 0) + t.amount; });
+    (excludeNonSpend ? credits.filter((t) => t.category !== "Investment Returns") : credits).forEach((t) => { byCreditCat[t.category] = (byCreditCat[t.category] || 0) + t.amount; });
     const creditData = Object.entries(byCreditCat).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 
     const balanceSeries = txns
@@ -80,25 +82,5 @@ export function computeStats(txns, dfmt, { excludeNonSpend = false, mfmt = (d) =
     const avgDaily = totalDr / Math.max(dayData.length, 1);
     const from = txns[0].date, to = txns[txns.length - 1].date;
 
-    const investTxns = debits.filter((t) => t.category === "Investments");
-    let invest = null;
-    if (investTxns.length) {
-      const byKind = {};
-      const byName = {};
-      investTxns.forEach((t) => {
-        const kind = investKind(t.desc);
-        byKind[kind] = (byKind[kind] || 0) + t.amount;
-        const name = t.merchant;
-        byName[name] = byName[name] || { name, total: 0, count: 0, kind };
-        byName[name].total += t.amount; byName[name].count++;
-      });
-      invest = {
-        total: investTxns.reduce((s, t) => s + t.amount, 0),
-        count: investTxns.length,
-        byKind: Object.entries(byKind).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
-        byName: Object.values(byName).sort((a, b) => b.total - a.total),
-      };
-    }
-
-    return { totalCr, totalDr, grossDr, excludedDr: grossDr - totalDr, net: totalCr - totalDr, monthData, subscriptions, catData, creditData, balanceSeries, repeatPayments, dayData, topMerch, biggest, avgDaily, from, to, count: txns.length, drCount: debits.length, crCount: credits.length, invest };
+    return { totalCr, grossCr, returnsCr, totalDr, grossDr, excludedDr: grossDr - totalDr, net: totalCr - totalDr, monthData, subscriptions, catData, creditData, balanceSeries, repeatPayments, dayData, topMerch, biggest, avgDaily, from, to, count: txns.length, drCount: debits.length, crCount: credits.length };
 }

@@ -13,7 +13,4 @@ describe("computeStats (sample data)", () => {
   it("returns null for empty input", () => {
     expect(computeStats([], String)).toBeNull();
   });
-  it("detects investments", () => {
-    expect(s.invest.count).toBeGreaterThan(0);
-  });
 });

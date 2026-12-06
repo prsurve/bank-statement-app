@@ -19,7 +19,7 @@ describe("buildPdfSummary", () => {
   const s = buildPdfSummary(sampleTxns(), inr, { excludeNonSpend: true });
   it("has range, totals, categories and subscriptions in INR", () => {
     expect(s.range).toMatch(/INR/);
-    expect(s.totals.map((t) => t.label)).toEqual(["Money in", "Spending (excl. transfers & investments)", "Net for period"]);
+    expect(s.totals.map((t) => t.label)).toEqual(["Money in", "Spending (excl. transfers, investments & card bills)", "Net for period"]);
     expect(s.totals[0].value.startsWith("INR ")).toBe(true);
     expect(s.categories.length).toBeLessThanOrEqual(8);
     expect(s.subscriptions.some((r) => /NETFLIX/i.test(r[0]))).toBe(true);

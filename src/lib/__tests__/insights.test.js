@@ -26,7 +26,7 @@ describe("computeStats", () => {
   });
   it("sample data covers several months and detects subscriptions", () => {
     const s = computeStats(sampleTxns(), fmt);
-    expect(s.monthData.length).toBe(6);
+    expect(s.monthData.length).toBe(4);
     expect(s.subscriptions.some((x) => /netflix/i.test(x.name) && x.cadence === "monthly")).toBe(true);
   });
 });

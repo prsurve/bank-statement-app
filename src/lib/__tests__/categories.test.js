@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { categorize, investKind } from "../categories.js";
+import { categorize } from "../categories.js";
 
 describe("categorize", () => {
   it.each([
@@ -32,17 +32,5 @@ describe("categorize", () => {
   it("keywords with special characters still match", () => {
     expect(categorize("PAYMENT H&M ONLINE", false)).toBe("Shopping");
     expect(categorize("DISNEY+ SUBSCRIPTION", false)).toBe("Entertainment");
-  });
-});
-
-describe("investKind", () => {
-  it("classifies mutual funds and brokers", () => {
-    expect(investKind("SIP ZERODHA MUTUAL FUND")).toBe("Mutual Fund");
-    expect(investKind("UPI/ZERODHA BROKING/funds add")).toBe("Stock Broker");
-    expect(investKind("PPF deposit")).toBe("Other Investment");
-  });
-  it("does not substring match", () => {
-    expect(investKind("KITEBOARD SHOP")).toBe("Other Investment");
-    expect(investKind("CAMSHAFT PARTS")).toBe("Other Investment");
   });
 });

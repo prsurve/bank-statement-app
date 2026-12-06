@@ -27,6 +27,32 @@ light/dark theme, and a feedback form.
   yearly cost; falls back to the repeat-payments list when none are found
 - **Category budgets:** optional monthly budget per category, with progress bars
   for the latest month (stored in this browser)
+- **Compare months (designed for Indian statements, amounts in ₹):** a tab that
+  appears once the data spans 2+ calendar months. Month vs month (defaults to the
+  latest two full months), quarter vs quarter and FY vs FY (Indian financial year,
+  same months so far), plus an all-months chart and categories × months table with
+  festive months (Diwali, Dussehra, Holi, Onam, Pongal) marked. It compares totals
+  and savings rate, categories, and India-specific groups: UPI (P2P vs P2M),
+  food delivery, SIPs (missing or bounced), NACH/EMI mandates (new or ended),
+  credit card bills (left out of spending by default), utilities (bi-monthly bills
+  compared with the previous bill), telecom, rent (with a one-click "this is rent"
+  rule), bank charges and cash. Salary credited on the 25th or later counts toward
+  the next month (toggle). A "what changed" card lists up to six insights by ₹
+  impact. The tax view tracks 80C, 80D, rent and 80TTA for the financial year
+  (organizer only, not tax advice, old regime). Export categories × months as CSV
+  or Excel (Indian number format); the PDF gains a comparison page and an FY tax page.
+  The festival dates (2024-2028) are approximate and only tag whole months.
+- **Investments (India):** a structured detector (`src/lib/invest-in.js`) replaces the old
+  keyword lists. It knows brokers, MF platforms, intermediaries (ICCL / BSE StAR MF,
+  NSCCL, MFU, CAMS, KFintech), every SEBI-registered AMC, and NPS / PPF / SSY / gold /
+  FD-RD / bonds / P2P / US stocks. It tells SIPs (NACH mandate to an MF route, or the same
+  platform with a similar amount on a similar day in 2+ consecutive months) from broker
+  deposits, lumpsum purchases, IPO applications (with refunds linked), dividends,
+  redemptions and bounces (with the return charge). The dashboard shows invested /
+  returned / net, by type and platform, a SIP calendar (paid, missed, bounced, step-ups,
+  stopped), broker cash flow and an IPO tracker. Low-confidence guesses show a "confirm"
+  chip that creates a remembered rule. Investment money out is left out of spending and
+  investment returns out of income (shown separately), controlled by the same toggles.
 - **Remembered category rules:** change a row's category and choose "Always" to
   apply it to every matching merchant now and on future uploads; manage them
   from the "rules" chip (stored in this browser)
@@ -36,6 +62,7 @@ light/dark theme, and a feedback form.
   top categories, subscriptions) in the detected currency (the ISO code is used
   where the PDF font lacks the symbol, e.g. "INR")
 - Light/dark theme toggle (persisted locally)
+- The month comparison is built for Indian bank statements; other countries' statements still work everywhere else in the app
 - In-app feedback form that files a GitHub issue (see setup below)
 
 ## Development
@@ -106,3 +133,28 @@ to Netlify without changes; only the feedback function would need porting.
   issue only when `FEEDBACK_REPO_PRIVATE=true`.
 - `vercel.json` sets a strict Content-Security-Policy and other security
   headers. `npm run preview` applies the same headers locally.
+
+## Adding an investment platform
+
+Platforms are data. To teach the detector a new broker, fund house or product, add one
+entry to `REGISTRY` in `src/lib/invest-platforms-in.js`:
+
+```js
+broker("acme_sec", "Acme Securities", ["acme securities", "acme broking"]),     // a broker
+mfp("fundx", "FundX", ["fundx"]),                                              // an MF platform
+amc("zeta_amc", "Zeta Mutual Fund", ["zeta"]),                                 // a fund house
+other("acme_gold", "Acme Gold", "gold", ["acme gold"]),                        // NPS / PPF / gold / FD / bonds ...
+```
+
+- Aliases become word-boundary regexes (`acme` never matches inside another word, and
+  spaces / dots / hyphens between words are allowed). Add custom RegExps through the
+  `patterns` argument when a name needs context (for example "kite" or "coin" only count next
+  to "zerodha").
+- A fund-house brand only counts when followed by a fund-house word ("mutual fund", "mf",
+  "amc", "asset management"). "HDFC" alone is a bank.
+- Put more specific entries before generic ones (Zerodha Coin before Zerodha). Within the
+  same kind the first match wins; AMC beats MF platform beats broker.
+- Payment gateways (BillDesk, Razorpay, Cashfree, PayU, Digio) are listed with `gateway: true`
+  and only count when a platform also appears in the narration.
+- Add a test in `src/lib/__tests__/invest-in.test.js`, and a "must not match" case if the
+  new name could appear in ordinary words.
