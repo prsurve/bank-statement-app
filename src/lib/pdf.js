@@ -149,3 +149,29 @@ export async function parsePdf(arrayBuffer, password) {
   txns.sort((a, b) => a.date - b.date);
   return { txns, currency: detectCurrency(textSample) };
 }
+
+/** Plain text lines of a PDF (grouped by baseline), for credit card statements. Same password handling as parsePdf. */
+export async function extractPdfLines(arrayBuffer, password) {
+  const pdfjsLib = await loadPdfJs();
+  let pdf;
+  try {
+    pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer), password, isEvalSupported: false }).promise;
+  } catch (e) {
+    if (e && (e.name === "PasswordException" || /password/i.test(String(e.message || "")))) return { needPassword: true, wrong: !!password };
+    throw e;
+  }
+  const lines = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    const rows = {};
+    for (const it of tc.items) {
+      const str = String(it.str || "").trim();
+      if (!str) continue;
+      const y = Math.round(it.transform[5] / 3) * 3;
+      (rows[y] = rows[y] || []).push({ str, x: it.transform[4] });
+    }
+    for (const y of Object.keys(rows).map(Number).sort((a, b) => b - a)) lines.push(rows[y].sort((a, b) => a.x - b.x).map((t) => t.str).join(" "));
+  }
+  if (!lines.length) return { error: "This PDF has no selectable text (it's likely a scanned image)." };
+  return { lines };
+}
