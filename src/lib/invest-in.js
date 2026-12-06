@@ -18,12 +18,15 @@ const MARK = {
   exchange: w("nse|bse|nsccl|iccl"),
   refund: w("refund(?:ed)?|unblock(?:ed)?|un-block|release[d]?|reversal"),
   dividend: new RegExp("(?:^|[^a-z])(?:div|dividend|idcw)(?![a-z])|(?:^|[^a-z])n?ach[\\s._-]*c(?:r)?(?![a-z])"),
+  // an ECS / NACH credit: how listed companies and AMCs pay dividends, with or without "Ltd" or "Div" in the narration
+  achCredit: new RegExp("(?:^|[^a-z])(?:n?ach|ecs)[\\s._-]*c(?:r)?(?![a-z])"),
+  divWord: new RegExp("(?:^|[^a-z])(?:div\\w*|dividend|idcw|\\d*int(?:erim)?)(?![a-z])|intdiv|int[\\s.]*div"),
   redeem: w("redemption|redeem(?:ed)?|payout|proceeds|withdrawal|withdraw"),
   interest: new RegExp("(?:^|[^a-z])(?:interest|int[\\s.]*cr|coupon)(?![a-z])"),
   maturity: w("maturity|matured|premat\\w*"),
   fundAdd: w("funds?|add|deposit|pay[\\s-]?in|top[\\s-]?up|wallet"),
   company: w("ltd|limited|corp|corporation|industries|bank|inc"),
-  notDividend: w("pvt|private|salary|sal|payroll|wages|bonus|reimb\\w*|refund|cashback|emi|loan"),
+  notDividend: w("pvt|private|salary|sal|payroll|wages|bonus|reimb\\w*|refund|cashback|emi|loan|dbt|subsid\\w*|pension|epfo|tax|itr|insurance|premium|claim|maturity|matured|lic|sbi\\s*life|hdfc\\s*life|settlement|reversal|returned?|rev"),
 };
 const flagsOf = (d) => Object.fromEntries(Object.entries(MARK).map(([k, re]) => [k, re.test(d)]));
 
@@ -48,7 +51,7 @@ function matchPlatforms(d) {
   return { primary, intermediary, gateway, nachMarker: markers.length > 0 };
 }
 
-const OUT_TYPES = ["sip", "lumpsum_mf", "broker_deposit", "ipo", "nps", "ppf_ssy", "gold", "fd_rd", "bonds", "p2p", "us_stocks", "other"];
+const OUT_TYPES = ["sip", "lumpsum_mf", "broker_deposit", "broker_mandate", "ipo", "nps", "ppf_ssy", "gold", "fd_rd", "bonds", "p2p", "us_stocks", "other"];
 const IN_TYPES = ["mf_redemption", "broker_withdrawal", "dividend", "ipo_refund", "interest", "maturity", "other"];
 export { OUT_TYPES, IN_TYPES };
 
@@ -71,7 +74,7 @@ export function classifyNarration(desc, txnType = "debit") {
   if (!entry) {
     // dividends from listed companies name no platform at all ("ACH C- SOME COMPANY LIMITED"); private
     // companies and salary / refund narrations are excluded so payroll isn't read as a dividend
-    if (credit && f.dividend && f.company && !f.bounce && !MARK.notDividend.test(d)) return make(null, "other_investment", "dividend", "medium", "dividend credit from a listed company");
+    if (credit && !f.bounce && !MARK.notDividend.test(d) && ((f.dividend && f.company) || f.achCredit)) return make(null, "other_investment", "dividend", "medium", f.divWord || f.company ? "dividend credit from a listed company" : "ACH credit from a company or AMC (dividend candidate)");
     // an auto-debit that says SIP but names no fund house
     if (!credit && f.nach && f.sip && !f.bounce) return make(UNKNOWN_SIP, "mf_platform", "sip", "medium", "auto-debit SIP (fund house not named)");
     return null; // a payment gateway on its own is never an investment
@@ -110,7 +113,9 @@ export function classifyNarration(desc, txnType = "debit") {
     if (nach || f.sip) return make(platform, kind, "sip", "high", nach ? "auto-debit mandate to an MF route" : "SIP in the narration");
     return make(platform, kind, "lumpsum_mf", f.mf ? "high" : "medium", "payment to a mutual fund route");
   }
-  if (kind === "broker") return make(platform, kind, "broker_deposit", f.fundAdd ? "high" : "medium", f.fundAdd ? "funds added to broker" : nach ? "auto-debit to a broker (could be a Coin-style SIP; counted as a broker deposit without a mutual fund marker)" : "payment to a broker");
+  // a mandate debit to a broker with no fund-add wording may be a Coin-style SIP, or just a recurring top-up: medium confidence, the user decides
+  if (kind === "broker" && nach && !f.fundAdd) return make(platform, kind, "broker_mandate", "medium", "Broker mandate, possible SIP");
+  if (kind === "broker") return make(platform, kind, "broker_deposit", f.fundAdd ? "high" : "medium", f.fundAdd ? "funds added to broker" : "payment to a broker");
   return make(platform, kind, "other", "low", "payment to an investment intermediary");
 }
 
@@ -156,7 +161,7 @@ export function classifyAll(txns, { rules = [] } = {}) {
     const ruled = ruleKeys.has(t.type + "|" + normalizeMerchant(t.merchant));
     if (ruled || (!c && CONFIRMED.has(t.category))) {
       // the user (or a rule) confirmed this row is an investment
-      c = c ? { ...c, confidence: "high", reason: c.reason + " (confirmed by you)", confirmed: true }
+      c = c ? { ...c, ...(c.type === "broker_mandate" ? { type: "sip" } : {}), confidence: "high", reason: c.reason + " (confirmed by you)", confirmed: true }
         : { platform: null, kind: "other_investment", type: t.type === "credit" ? "other" : "other", direction: t.type === "credit" ? "in" : "out", confidence: "high", reason: "confirmed by you", confirmed: true, via: null, intermediary: null };
     }
     if (c) out.set(t, { ...c });
@@ -176,6 +181,7 @@ export function classifyAll(txns, { rules = [] } = {}) {
         c.recurring = true;
         if (c.type === "lumpsum_mf") { c.type = "sip"; c.confidence = c.confirmed ? "high" : "low"; c.reason = "recurring: same platform, similar amount, same day each month"; }
         else if (c.type === "broker_deposit") c.reason += " (recurring, not a SIP: no mutual fund marker)";
+        else if (c.type === "broker_mandate") c.reason = "Broker mandate, possible SIP (recurring: confirm to track it as a SIP)";
       }
     }
   }
@@ -330,9 +336,9 @@ export function summarizeInvestments(txns, classes = classifyAll(txns)) {
     p[dir] += t.amount; p.count++;
   }
   const platforms = Object.values(byPlatform).map((p) => ({ ...p, net: p.out - p.in })).sort((a, b) => b.out + b.in - (a.out + a.in));
-  const brokerFlow = platforms.filter((p) => rows.some(({ c }) => c.platform && c.platform.id === p.id && (c.type === "broker_deposit" || c.type === "broker_withdrawal"))).map((p) => {
+  const brokerFlow = platforms.filter((p) => rows.some(({ c }) => c.platform && c.platform.id === p.id && (c.type === "broker_deposit" || c.type === "broker_mandate" || c.type === "broker_withdrawal"))).map((p) => {
     const mine = rows.filter(({ c }) => c.platform && c.platform.id === p.id);
-    const deposits = mine.filter(({ c }) => c.type === "broker_deposit").reduce((s, { t }) => s + t.amount, 0);
+    const deposits = mine.filter(({ c }) => c.type === "broker_deposit" || c.type === "broker_mandate").reduce((s, { t }) => s + t.amount, 0);
     const withdrawals = mine.filter(({ c }) => c.type === "broker_withdrawal").reduce((s, { t }) => s + t.amount, 0);
     return { id: p.id, name: p.name, deposits, withdrawals, net: deposits - withdrawals };
   });
@@ -344,10 +350,12 @@ export function summarizeInvestments(txns, classes = classifyAll(txns)) {
     pending: ipos.filter((i) => i.status === "pending").reduce((s, i) => s + i.txn.amount, 0),
   };
   const low = [...classes].filter(([, c]) => c.confidence === "low").map(([t, c]) => ({ txn: t, cls: c }));
+  // broker mandate debits that could be SIPs: tracked as SIPs (and missed-SIP alerts start) only after the user confirms
+  const mandates = [...classes].filter(([, c]) => c.type === "broker_mandate" && !c.confirmed).map(([t, c]) => ({ txn: t, cls: c }));
   return {
     invested: money.out, returned: money.in, net: money.out - money.in,
     perMonth: Object.values(perMonth).sort((a, b) => (a.key < b.key ? -1 : 1)).map((m) => ({ ...m, net: m.out - m.in })),
-    byType: Object.values(byType), platforms, brokerFlow, ipo, low,
+    byType: Object.values(byType), platforms, brokerFlow, ipo, low, mandates,
   };
 }
 

@@ -13,6 +13,9 @@ export const CATS = [
   // first, so card-bill payments are never mistaken for generic bills or shopping
   // no keyword list: card bill payments are decided by the detector in cards-in.js
   { name: "Credit Card Bill", color: "#9575CD", keys: [] },
+  // second, ahead of the keyword categories, so a BillDesk payment to an investment platform is never read as a utility bill
+  // no keyword list: investments are decided by the structured detector in invest-in.js
+  { name: "Investments", color: "#7986CB", keys: [] },
   { name: "Food & Dining", color: "#FF8A5C", keys: ["swiggy","zomato","dominos","domino","mcdonald","kfc","pizza","restaurant","cafe","biryani","hotel","eatfit","dhaba","food","starbucks","subway","burger king","wendy","chipotle","taco bell","doordash","uber eats","ubereats","grubhub","just eat","deliveroo","costa coffee","dunkin","panera","pizza hut","five guys","kitchen","bakery","sweets","canteen"] },
   { name: "Groceries", color: "#9CCC65", keys: ["bigbasket","blinkit","zepto","zeptomarketplace","instamart","dmart","d-mart","grofers","grocery","supermarket","kirana","reliance fresh","more retail","walmart","target","costco","whole foods","trader joe","kroger","safeway","tesco","sainsbury","asda","aldi","lidl","morrisons","waitrose"] },
   { name: "Shopping", color: "#CE93D8", keys: ["amazon","flipkart","myntra","ajio","meesho","nykaa","snapdeal","tatacliq","croma","decathlon","ikea","mall","store","ebay","best buy","etsy","shein","h&m","zara","asos","alibaba","aliexpress","costco wholesale","garments","apparel","jewellery","jewelry","jewellers","jewelers","textiles","boutique","emporium","protein","supplement"] },
@@ -21,8 +24,7 @@ export const CATS = [
   { name: "Entertainment", color: "#F06292", keys: ["netflix","spotify","hotstar","prime video","bookmyshow","youtube","sonyliv","zee5","gaana","pvr","inox","game","disney+","disney plus","hbo max","hulu","apple music","apple tv","apple media","google play","google one","youtube premium","icloud","steam","playstation","xbox","cinema","ticketmaster"] },
   { name: "Rent & Housing", color: "#A1887F", keys: ["rent","maintenance","society","nobroker","housing","landlord","apartments","property mgmt"] },
   { name: "Health", color: "#4DB6AC", keys: ["pharmacy","apollo","medplus","1mg","pharmeasy","netmeds","hospital","clinic","diagnostic","lab ","practo","medical","cvs pharmacy","walgreens","boots","dental","doctor","urgent care","optometry"] },
-  // no keyword list: investments are decided by the structured detector in invest-in.js
-  { name: "Investments", color: "#7986CB", keys: [] },
+
 
   { name: "EMI & Loans", color: "#E57373", keys: ["emi","loan","bajaj fin","hdfc loan","repayment","lending","mortgage","installment"] },
   { name: "ATM / Cash", color: "#B0BEC5", keys: ["atm","cash wdl","cwd","cash withdrawal","self chq","cheque","check dep"] },
