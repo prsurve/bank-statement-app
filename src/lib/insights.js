@@ -1,5 +1,5 @@
 import { monthKey, parseMonthKey, prevMonthKey } from "./dates.js";
-import { NON_SPEND_CATS } from "./stats.js";
+import { NON_SPEND_CATS, REVERSED_CAT } from "./stats.js";
 
 const addPct = (cur, prev) => (prev > 0 ? ((cur - prev) / prev) * 100 : null);
 
@@ -7,7 +7,7 @@ function spendByCategory(txns, key, exclude) {
   const out = {};
   for (const t of txns) {
     if (t.type !== "debit" || monthKey(t.date) !== key) continue;
-    if (exclude && NON_SPEND_CATS.includes(t.category)) continue;
+    if (t.category === REVERSED_CAT || (exclude && NON_SPEND_CATS.includes(t.category))) continue;
     out[t.category] = (out[t.category] || 0) + t.amount;
   }
   return out;

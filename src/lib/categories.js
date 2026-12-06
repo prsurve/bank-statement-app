@@ -30,6 +30,8 @@ export const CATS = [
   // UPI payments to a business that no keyword names: still spending, so never hidden under Transfers
   { name: UPI_UNCAT, color: "#8E9BAA", keys: [] },
   { name: "Transfers", color: "#90A4AE", keys: [] },
+  // a payment that failed and came back (or was passed straight on): both rows leave spending and income
+  { name: "Reversed", color: "#B8C2CC", keys: [] },
   { name: "Other", color: "#78909C", keys: [] },
 ];
 export const CREDIT_CATS = [
@@ -41,6 +43,7 @@ export const CREDIT_CATS = [
   // credits from brokers, MF redemptions, dividends, IPO refunds, maturities (decided by invest-in.js)
   { name: "Investment Returns", color: "#5C6BC0", keys: [] },
   { name: "Money Received", color: "#4FC3F7", keys: [] },
+  { name: "Reversed", color: "#B8C2CC", keys: [] },
 ];
 export const catColor = (n) => (CATS.find((c) => c.name === n) || {}).color || "#78909C";
 export const creditCatColor = (n) => (CREDIT_CATS.find((c) => c.name === n) || {}).color || "#78909C";

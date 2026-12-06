@@ -4,6 +4,7 @@ import { DARK, LIGHT, ThemeCtx, Card, GlobalStyle, MONO } from "./theme.jsx";
 import { buildTxns } from "./lib/parse.js";
 import { parsePdf, extractPdfLines } from "./lib/pdf.js";
 import { reconcile } from "./lib/reconcile.js";
+import { applyReversals } from "./lib/reversals.js";
 import ReconBadge from "./components/ReconBadge.jsx";
 import { currencyByCode, defaultCurrency, mixedCurrencyWarning } from "./lib/currency.js";
 import { downloadBlob } from "./lib/download.js";
@@ -228,8 +229,9 @@ export default function BankStatementAnalyzer() {
     // PDF narrations strip long reference numbers, which can make distinct
     // same-day/same-amount transactions look identical within one file alone.
     const isMerging = files.length > 1 || (appendMode && !!txns);
-    const deduped = (isMerging ? dedupeExact(accumulated) : accumulated).sort((a, b) => a.date - b.date);
-    deduped.forEach((t, idx) => { t.id = idx; });
+    const sorted = (isMerging ? dedupeExact(accumulated) : accumulated).sort((a, b) => a.date - b.date);
+    sorted.forEach((t, idx) => { t.id = idx; });
+    const deduped = applyReversals(sorted, { isCandidate: (t) => t.category === "Credit Card Bill" }); // failed card payments paired with their returns, so a reversal is not income
     setLoading(false);
 
     if (!deduped.length) {

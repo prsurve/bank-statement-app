@@ -5,6 +5,7 @@ import { detectSubscriptions } from "./subscriptions.js";
     purchases that are counted when they happen, so they are shown as their own segment and left out of spending by default. */
 export const NON_SPEND_CATS = ["Transfers", "Investments"];
 export const CARD_BILL_CAT = "Credit Card Bill";
+export const REVERSED_CAT = "Reversed"; // a debit and the credit that undid it: neither is spending or income
 
 /* ---------- repeat-payment detection (same merchant, similar amount, 2+ times) ---------- */
 export function findRepeatPayments(debits) {
@@ -31,6 +32,9 @@ export function findRepeatPayments(debits) {
 /* Pure aggregate computation for the dashboard. dfmt formats a Date for chart axes. */
 export function computeStats(txns, dfmt, { excludeNonSpend = false, countCardBills = false, mfmt = (d) => monthKey(d) } = {}) {
   if (!txns || !txns.length) return null;
+  const everyRow = txns;
+  txns = txns.filter((t) => t.category !== REVERSED_CAT);
+  if (!txns.length) return null;
     const credits = txns.filter((t) => t.type === "credit");
     const debits = txns.filter((t) => t.type === "debit");
     const grossCr = credits.reduce((s, t) => s + t.amount, 0);
@@ -53,7 +57,7 @@ export function computeStats(txns, dfmt, { excludeNonSpend = false, countCardBil
     (excludeNonSpend ? credits.filter((t) => t.category !== "Investment Returns" && t.category !== "Card Credits") : credits).forEach((t) => { byCreditCat[t.category] = (byCreditCat[t.category] || 0) + t.amount; });
     const creditData = Object.entries(byCreditCat).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 
-    const balanceSeries = txns
+    const balanceSeries = everyRow
       .filter((t) => t.balance !== null && t.balance !== undefined)
       .map((t) => ({ day: dfmt(t.date), key: dateKey(t.date), balance: t.balance }));
 

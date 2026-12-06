@@ -183,6 +183,7 @@ export async function parsePdf(arrayBuffer, password) {
     if (!date || (!debit && !credit)) continue;
     const desc = r.narration.replace(/\b\d{10,}\b/g, "").replace(/-{2,}/g, "-").replace(/\s+/g, " ").trim();
     const isCredit = !!credit && !debit;
+    const refs = [...new Set(r.narration.match(/\b\d{9,16}\b/g) || [])]; // kept for reversal pairing; the narration itself drops them
     txns.push({
       id: txns.length,
       date,
@@ -192,6 +193,7 @@ export async function parsePdf(arrayBuffer, password) {
       category: categorize(desc, isCredit),
       merchant: merchantOf(desc),
       balance: bal,
+      refs,
     });
   }
 
