@@ -192,7 +192,7 @@ function topPayees(list, n = 5) {
   return [...by.values()].sort((x, y) => y.total - x.total).slice(0, n);
 }
 export function upiBreakdown(txns) {
-  const debits = txns.filter((t) => t.type === "debit");
+  const debits = txns.filter((t) => t.type === "debit" && t.category !== "Reversed" && t.category !== "Moved between your accounts/wallets");
   const pack = (kind) => {
     const list = debits.filter((t) => IN.upiKind(t) === kind);
     const total = list.reduce((s, t) => s + t.amount, 0);
@@ -301,8 +301,9 @@ export function nachChanges(allTxns, prev, period) {
 
 /* ================= spending helpers ================= */
 /** x = { cards, invest }: leave credit card bills / investments out of spending. */
-const countsAsSpend = (t, x) => t.type === "debit" && !(x.cards && IN.isCardBill(t)) && !(x.invest && t.category === "Investments");
-const countsAsIncome = (t, x) => t.type === "credit" && !(x.invest && t.category === "Investment Returns");
+const NEUTRAL = new Set(["Reversed", "Moved between your accounts/wallets"]); // neither spent nor earned
+const countsAsSpend = (t, x) => t.type === "debit" && !NEUTRAL.has(t.category) && !(x.cards && IN.isCardBill(t)) && !(x.invest && t.category === "Investments");
+const countsAsIncome = (t, x) => t.type === "credit" && !NEUTRAL.has(t.category) && !(x.invest && t.category === "Investment Returns");
 const spendX = (o) => ({ cards: o.excludeCardBills, invest: o.excludeInvestments });
 const sum = (list) => list.reduce((s, t) => s + t.amount, 0);
 

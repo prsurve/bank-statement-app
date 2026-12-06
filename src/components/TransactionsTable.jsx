@@ -13,7 +13,7 @@ const TxnRow = memo(function TxnRow({ t, start, P, fmt, dfmt, setCategory, mfmt 
       {mfmt && <div style={{ fontFamily: MONO, fontSize: 11, color: P.accent }}>{mfmt(t.date)}</div>}
       <div style={{ fontFamily: MONO, fontSize: 12, color: P.sub }}>{dfmt(t.date)}</div>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.desc}</div>
+        <div style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.desc}{t.reversedWith !== undefined && <span title={`Paired with row ${t.reversedWith} (${t.reversedBy})`} style={{ color: P.credit, marginLeft: 8, fontFamily: MONO, fontSize: 11 }}>{t.reversedBy === "pass-through" ? "passed through ✓" : "reversed ✓"}</span>}</div>
         <select value={t.category} aria-label={`Category for ${t.desc}`} onChange={(e) => setCategory(t.id, e.target.value)}
           style={{ marginTop: 3, background: "transparent", border: "none", color: catColor(t.category), fontSize: 11, fontFamily: MONO, cursor: "pointer", padding: 0, maxWidth: "100%" }}>
           {(t.type === "credit" ? CREDIT_CATS : CATS).map((c) => (

@@ -5,7 +5,7 @@ import { normalizeMerchant } from "../lib/merchant.js";
 
 const TYPE_LABEL = {
   sip: "SIP", lumpsum_mf: "Lumpsum MF", broker_deposit: "Broker deposits", ipo: "IPO applications", nps: "NPS", ppf_ssy: "PPF / SSY", gold: "Gold",
-  fd_rd: "FD / RD", bonds: "Bonds", p2p: "P2P lending", us_stocks: "US stocks", other: "Other",
+  broker_mandate: "Broker mandates (possible SIP)", fd_rd: "FD / RD", bonds: "Bonds", p2p: "P2P lending", us_stocks: "US stocks", other: "Other",
   mf_redemption: "MF redemptions", broker_withdrawal: "Broker withdrawals", dividend: "Dividends", ipo_refund: "IPO refunds", interest: "Interest", maturity: "Maturities",
 };
 const KIND_LABEL = { broker: "broker", mf_platform: "MF platform", intermediary: "intermediary", amc: "fund house", other_investment: "other" };
@@ -21,6 +21,7 @@ export default function Investments({ analysis, fmt, platformFilter, setPlatform
   const sipTotals = monthKeys.map((k) => grouped.reduce((s, g) => s + (g.months.find((m) => m.key === k)?.status === "paid" ? g.months.find((m) => m.key === k).amount : 0), 0));
   // one chip per merchant: confirming creates a rule that covers all of its rows
   const lowGroups = [...summary.low.reduce((m, x) => { const k = x.txn.type + "|" + normalizeMerchant(x.txn.merchant); const g = m.get(k); if (g) g.n++; else m.set(k, { ...x, n: 1 }); return m; }, new Map()).values()];
+  const mandateGroups = [...summary.mandates.reduce((m, x) => { const k = normalizeMerchant(x.txn.merchant); const g = m.get(k); if (g) g.n++; else m.set(k, { ...x, n: 1 }); return m; }, new Map()).values()];
   const outTypes = summary.byType.filter((t) => t.direction === "out").sort((a, b) => b.total - a.total);
   const inTypes = summary.byType.filter((t) => t.direction === "in").sort((a, b) => b.total - a.total);
   const num = { fontFamily: MONO, textAlign: "right" };
@@ -144,6 +145,20 @@ export default function Investments({ analysis, fmt, platformFilter, setPlatform
           </div>
           <div style={{ display: "grid", gap: 2, marginTop: 4, fontSize: 12, color: P.sub }}>
             {summary.ipo.items.map((i) => <div key={i.txn.id}>{mfmt(i.txn.date)} · {i.txn.desc.slice(0, 50)} · {fmt(i.txn.amount)} · {i.status}</div>)}
+          </div>
+        </>
+      )}
+
+      {summary.mandates.length > 0 && (
+        <>
+          <div style={{ marginTop: 14 }}><Label>broker mandates: is this a SIP?</Label></div>
+          <div style={{ display: "grid", gap: 6, marginTop: 6, fontSize: 12 }}>
+            {mandateGroups.slice(0, 8).map(({ txn, n }) => (
+              <div key={txn.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <span style={{ color: P.sub }}>{mfmt(txn.date)} · {txn.merchant} · {fmt(txn.amount)} auto-debit{n > 1 ? ` · ${n} payments` : ""} · counted as a broker deposit until you say it is a SIP</span>
+                <button className="chip on" onClick={() => onConfirm(txn)}>yes, a SIP</button>
+              </div>
+            ))}
           </div>
         </>
       )}

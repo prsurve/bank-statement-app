@@ -3,6 +3,10 @@ import Papa from "papaparse";
 import { DARK, LIGHT, ThemeCtx, Card, GlobalStyle, MONO } from "./theme.jsx";
 import { buildTxns } from "./lib/parse.js";
 import { parsePdf, extractPdfLines } from "./lib/pdf.js";
+import { reconcile } from "./lib/reconcile.js";
+import { applyReversals } from "./lib/reversals.js";
+import { markOwnAccounts } from "./lib/own-accounts.js";
+import ReconBadge from "./components/ReconBadge.jsx";
 import { currencyByCode, defaultCurrency, mixedCurrencyWarning } from "./lib/currency.js";
 import { downloadBlob } from "./lib/download.js";
 import { dateKey } from "./lib/dates.js";
@@ -28,6 +32,10 @@ import SummaryCards from "./components/SummaryCards.jsx";
 import { SpendingPie, ActivityChart, IncomePie, BalanceChart } from "./components/Charts.jsx";
 import TopMerchants, { RepeatPayments } from "./components/TopMerchants.jsx";
 import Investments from "./components/Investments.jsx";
+import AutoDebits from "./components/AutoDebits.jsx";
+import People from "./components/People.jsx";
+import { buildLedger, upiSplit } from "./lib/people-in.js";
+import { detectAutoDebits, summarizeAutoDebits } from "./lib/autodebit-in.js";
 import Subscriptions from "./components/Subscriptions.jsx";
 import MonthOverMonth from "./components/MonthOverMonth.jsx";
 import Budgets from "./components/Budgets.jsx";
@@ -53,6 +61,7 @@ export default function BankStatementAnalyzer() {
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
+  const [recon, setRecon] = useState([]); // one reconciliation report per uploaded statement
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -183,6 +192,7 @@ export default function BankStatementAnalyzer() {
     const accumulated = appendMode && txns ? txns.map((t) => ({ ...t })) : [];
     const seenCurrencies = appendMode && txns ? [currency] : [];
     const failed = [];
+    const reports = appendMode && txns ? recon.slice() : [];
     const fileRanges = [];
     if (accumulated.length) {
       const times = accumulated.map((t) => +t.date);
@@ -206,7 +216,8 @@ export default function BankStatementAnalyzer() {
           res = { error: "Unsupported file type." };
         }
         if (res.error) { failed.push(`${file.name}: ${res.error}`); continue; }
-        accumulated.push(...applyRules(res.txns.map((x) => ({ ...x, source: file.name })), rules)); // remembered rules run after the built-in categorizer, only on new rows
+        reports.push({ name: file.name, ...reconcile(res.txns, res.summary) }); // always computed, always shown
+        accumulated.push(...markOwnAccounts(applyRules(res.txns.map((x) => ({ ...x, source: file.name })), rules), res.holder)); // own-account moves leave spending and income // remembered rules run after the built-in categorizer, only on new rows
         if (res.txns.length) {
           const times = res.txns.map((t) => +t.date);
           fileRanges.push({ name: file.name, from: Math.min(...times), to: Math.max(...times) });
@@ -223,8 +234,9 @@ export default function BankStatementAnalyzer() {
     // PDF narrations strip long reference numbers, which can make distinct
     // same-day/same-amount transactions look identical within one file alone.
     const isMerging = files.length > 1 || (appendMode && !!txns);
-    const deduped = (isMerging ? dedupeExact(accumulated) : accumulated).sort((a, b) => a.date - b.date);
-    deduped.forEach((t, idx) => { t.id = idx; });
+    const sorted = (isMerging ? dedupeExact(accumulated) : accumulated).sort((a, b) => a.date - b.date);
+    sorted.forEach((t, idx) => { t.id = idx; });
+    const deduped = applyReversals(sorted); // a debit and the credit that undid it (or passed it through) leave spending and income
     setLoading(false);
 
     if (!deduped.length) {
@@ -244,6 +256,7 @@ export default function BankStatementAnalyzer() {
 
     setFileName(files.length > 1 || (appendMode && txns) ? `${appendMode && txns ? "multiple" : files.length} statements merged` : files[0].name);
     setTxns(deduped);
+    setRecon(reports);
     setCurrency(seenCurrencies[0] || defaultCurrency());
     setCatFilter(null); setPlatformFilter(null); setCardFilter(null); setSearch(""); setTypeFilter("all");
     const msgs = [];
@@ -287,6 +300,11 @@ export default function BankStatementAnalyzer() {
 
   /* ----- derived data ----- */
   const invest = useMemo(() => (txns ? analyzeInvestments(txns, { rules }) : null), [txns, rules]);
+  const [hideNames, setHideNames] = useState(() => readJSON("ledgerlens-hide-names", false) === true);
+  useEffect(() => { writeJSON("ledgerlens-hide-names", hideNames); }, [hideNames]);
+  const ledger = useMemo(() => (txns ? buildLedger(txns) : []), [txns]);
+  const split = useMemo(() => (txns ? upiSplit(txns) : null), [txns]);
+  const autoDebits = useMemo(() => (txns ? detectAutoDebits(txns, invest ? invest.classes : undefined) : []), [txns, invest]);
   const salaryTotal = useMemo(() => (txns ? Object.values(analyzeSalary(txns).months).reduce((s, m) => s + m.salary, 0) : 0), [txns]);
   const cards = useMemo(() => (txns ? analyzeCards(txns, { rules, prefs: cardPrefs, salaryTotal }) : null), [txns, rules, cardPrefs, salaryTotal]);
   const bankCardId = useMemo(() => (cards ? bankCardIdOf(cards) : () => null), [cards]);
@@ -418,7 +436,7 @@ export default function BankStatementAnalyzer() {
           aboutOpen={aboutOpen} setAboutOpen={setAboutOpen} fbOpen={fbOpen} setFbOpen={setFbOpen}
           rules={rules} onDeleteRule={removeRule}
           hasData={!!txns} addMoreRef={addMoreRef} onAddFiles={(f) => processFiles(f, true)} addCardRef={addCardRef} onAddCardFiles={addCardStatements}
-          onNewFile={() => { setCardStatements([]); setPlatformFilter(null); setCardFilter(null); setTxns(null); setFileName(""); setError(""); setWarning(""); }}
+          onNewFile={() => { setCardStatements([]); setPlatformFilter(null); setCardFilter(null); setTxns(null); setRecon([]); setFileName(""); setError(""); setWarning(""); }}
           exportOpen={exportOpen} setExportOpen={setExportOpen}
           exportProps={{ filtersActive, scope: exportScope, setScope: setExportScope, visibleCount: visible.length, totalCount: txns ? txns.length : 0, onExport: doExport, monthsAvailable: showCompareTab }}
         />
@@ -442,7 +460,7 @@ export default function BankStatementAnalyzer() {
 
         {!txns && (
           <UploadZone onFiles={(f) => processFiles(f, false)}
-            onSample={() => { setTxns(applyRules(sampleTxns(), rules)); setCurrency(currencyByCode("INR")); setFileName(""); setCatFilter(null); setPlatformFilter(null); setCardFilter(null); setSearch(""); setTypeFilter("all"); }} />
+            onSample={() => { setRecon([]); setTxns(applyRules(sampleTxns(), rules)); setCurrency(currencyByCode("INR")); setFileName(""); setCatFilter(null); setPlatformFilter(null); setCardFilter(null); setSearch(""); setTypeFilter("all"); }} />
         )}
 
         {txns && stats && (
@@ -450,6 +468,8 @@ export default function BankStatementAnalyzer() {
             <div style={{ color: P.sub, fontSize: 13, fontFamily: MONO }}>
               {fileName || "sample data"} · {stats.from.toLocaleDateString(currency.locale)} → {stats.to.toLocaleDateString(currency.locale)} · {stats.count} transactions
             </div>
+
+            <ReconBadge reports={recon} fmt={fmt} />
 
             {warning && (
               <Card style={{ borderColor: P.accent, display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
@@ -490,6 +510,8 @@ export default function BankStatementAnalyzer() {
             {stats.subscriptions.length > 0
               ? <Subscriptions items={stats.subscriptions} fmt={fmt} dateFmt={dateFmtFull} />
               : stats.repeatPayments.length > 0 && <RepeatPayments items={stats.repeatPayments} fmt={fmt} />}
+            {split && (ledger.length > 0 || split.outTotal > 0) && <People ledger={ledger} split={split} fmt={fmt} hideNames={hideNames} setHideNames={setHideNames} />}
+            {autoDebits.length > 0 && <AutoDebits list={autoDebits} summary={summarizeAutoDebits(autoDebits)} fmt={fmt} dfmt={dfmt} />}
             {invest && invest.classes.size > 0 && <Investments analysis={invest} fmt={fmt} mfmt={mfmt} platformFilter={platformFilter} setPlatformFilter={setPlatformFilter} onConfirm={confirmInvestment} />}
             <IncomePie data={stats.creditData} catFilter={catFilter} setCatFilter={setCatFilter} fmt={fmt} />
             {stats.balanceSeries.length > 1 && <BalanceChart data={stats.balanceSeries} fmt={fmt} />}

@@ -50,7 +50,7 @@ export const REGISTRY = [
   mfp("mf_central", "MF Central", ["mf central", "mfcentral"]),
 
   /* ---------- intermediaries that carry mutual-fund money (an MF route by themselves) ---------- */
-  inter("bse_star", "BSE StAR MF / ICCL", ["bse star", "bsestar", "star mf", "iccl", "indian clearing corp", "indian clearing corporation", "clearing corporation of india"], [/(?:^|[^a-z])clearing[\s._-]*corp(?![a-z])/]),
+  inter("bse_star", "BSE StAR MF / ICCL", ["bse star", "bsestar", "star mf", "iccl", "indian clearing corp", "indian clearing corporation", "clearing corporation of india"], [/(?:^|[^a-z])clearing[\s._-]*corp(?![a-z])/, /indian[\s._-]*clearing/]), // also the glued, truncated "INDIANCLEARI NG" some banks print
   inter("nse_nmf", "NSE NMF / NSCCL", ["nse nmf", "nse clearing", "nsccl", "nscl", "nse mf", "nmf ii", "national securities clearing"]),
   inter("mfu", "MF Utilities (MFU)", ["mf utilities", "mfu", "mf utility"]),
   inter("cams", "CAMS", ["cams", "camsonline", "computer age management"]),
@@ -58,7 +58,7 @@ export const REGISTRY = [
   inter("npci_mandate", "NPCI e-mandate", ["npci", "e-mandate", "emandate", "e mandate", "enach"], [], { marker: true }),
 
   /* ---------- payment gateways: never an investment on their own ---------- */
-  inter("billdesk", "BillDesk", ["billdesk", "bill desk"], [/(?:^|[^a-z])bd[-\s]/], { gateway: true }),
+  inter("billdesk", "BillDesk", ["billdesk", "bill desk"], [/(?:^|[^a-z])bd[-\s]/, /billdk/], { gateway: true }),
   inter("razorpay", "Razorpay", ["razorpay", "rzp"], [], { gateway: true }),
   inter("cashfree", "Cashfree", ["cashfree"], [], { gateway: true }),
   inter("payu", "PayU", ["payu", "pay u"], [], { gateway: true }),

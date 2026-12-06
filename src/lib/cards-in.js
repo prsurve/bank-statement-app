@@ -12,7 +12,7 @@ const MARK = {
   strong: w(`credit${S}cards?|creditcard|cc${S}(?:payment|pay|bill|autopay|auto${S}pay|dues|online)|cc${S}[0-9x*]{8,}|cards?${S}(?:payment|pymt|bill|dues|autopay|auto${S}pay|repayment)|si${S}cc|auto${S}debit${S}card|min(?:imum)?${S}(?:amt${S}|amount${S})?due|total${S}(?:amt${S}|amount${S})?due|cred${S}club|dreamplug|visa${S}money${S}transfer|mastercard${S}send`),
   autopay: w(`auto${S}pay|si${S}dr|si${S}cc|standing${S}instruction|auto${S}debit|ecs|nach`),
   minDue: w(`min(?:imum)?${S}(?:amt${S}|amount${S})?due|min${S}due|minimum`),
-  bbps: w("bbps|bharat[\\s._-]*bill"),
+  bbps: w("bbps|bharat[\\s._-]*bill|bharat[\\s._-]*connect"), // Bharat Connect is the current name of BBPS
   gateway: w("billdesk|bill[\\s._-]*desk|razorpay|payu|cashfree|paytm|phonepe|gpay|google[\\s._-]*pay|amazon[\\s._-]*pay|mobikwik"),
   app: w("phonepe|paytm|gpay|google[\\s._-]*pay|amazon[\\s._-]*pay|mobikwik"),
   cred: w(`cred${S}club|dreamplug|cred`),
@@ -79,7 +79,9 @@ export function detectCardPayment(txn) {
   if (cardLoan) return none("loan on card EMI (not a card bill)", { cardLoanEmi: true, issuer: pub(m.issuer) });
   if (MARK.emi.test(clean) && m.issuer) return none("loan EMI");
 
-  const strong = MARK.strong.test(clean) || !!m.cardName;
+  // CRED pays card bills through BBPS / Bharat Connect: the biller is literally "Bharat Connect Cred"
+  const credBill = MARK.cred.test(clean) && MARK.bbps.test(clean);
+  const strong = MARK.strong.test(clean) || !!m.cardName || credBill;
   const weakWithIssuer = !!m.issuer && (m.bank || m.cardName || m.cobrand) && (MARK.autopay.test(clean) || MARK.bbps.test(clean) || MARK.gateway.test(clean) || MARK.cred.test(clean));
   const last4 = extractLast4(d);
   let confidence = null, reason = "";
