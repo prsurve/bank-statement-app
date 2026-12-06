@@ -31,7 +31,7 @@ export function sampleTxns() {
     dr(m, 12, upi("JIO PREPAID", "OKAXIS"), m === 11 ? 399 : 349); // plan price change in Nov
     dr(m, 20, "SMS CHRG MONTHLY", 17.7);
     dr(m, 20, "IGST ON CHARGES", 3.19);
-    dr(m, 18, upi("CRED CLUB", "OKAXIS", "credit card bill"), { 8: 24500, 9: 31200, 10: 28400, 11: 52800 }[m]);
+    dr(m, 18, upi("CRED CLUB", "OKAXIS", "bill pay"), { 8: 24500, 9: 31200, 10: 28400, 11: 52800 }[m]);
     dr(m, 22, upi("APOLLO PHARMACY", "SBI"), between(400, 900));
     for (let k = 0; k < 3; k++) dr(m, between(1, 28), upi(pick(["PRIYA VERMA", "RAHUL MEHTA", "ANITA RAO", "KARAN SHAH"]), pick(["OKHDFC", "OKICICI", "OKAXIS"]), "split"), between(300, 2200));
     for (let k = 0; k < 4; k++) dr(m, between(1, 28), upi(pick(["ZEPTO", "BLINKIT", "BIGBASKET", "DMART"]), pick(["YBL", "ICIC", "HDFC"])), between(400, 2200));

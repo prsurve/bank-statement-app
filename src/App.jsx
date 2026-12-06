@@ -13,6 +13,8 @@ import { monthOverMonth } from "./lib/insights.js";
 import { loadRules, saveRules, upsertRule, deleteRule, applyRules, ruleFor } from "./lib/rules.js";
 import { loadBudgets, saveBudgets, budgetProgress } from "./lib/budgets.js";
 import { readJSON, writeJSON } from "./lib/storage.js";
+import { groupByMonth } from "./lib/compare-in.js";
+import { matrixRows, matrixWorkbook, buildIndiaPdfData } from "./lib/compare-export.js";
 import Header from "./components/Header.jsx";
 import UploadZone from "./components/UploadZone.jsx";
 import PasswordPrompt from "./components/PasswordPrompt.jsx";
@@ -24,6 +26,7 @@ import Subscriptions from "./components/Subscriptions.jsx";
 import MonthOverMonth from "./components/MonthOverMonth.jsx";
 import Budgets from "./components/Budgets.jsx";
 import RulePrompt from "./components/RulePrompt.jsx";
+import MonthCompare from "./components/MonthCompare.jsx";
 import TransactionsTable from "./components/TransactionsTable.jsx";
 
 /* ================================================================ */
@@ -61,6 +64,9 @@ export default function BankStatementAnalyzer() {
   const [rules, setRules] = useState(() => loadRules());
   const [pendingRule, setPendingRule] = useState(null); // offered after a manual category change
   const [budgets, setBudgets] = useState(() => loadBudgets());
+  const [view, setView] = useState("dashboard"); // "dashboard" | "compare"
+  const [cmpSettings, setCmpSettings] = useState(() => ({ alignSalary: true, excludeCardBills: true, homeLoanPrincipal: 0, ...readJSON("ledgerlens-compare", {}) }));
+  useEffect(() => { writeJSON("ledgerlens-compare", cmpSettings); }, [cmpSettings]);
   const [excludeNonSpend, setExcludeNonSpend] = useState(() => readJSON("ledgerlens-exclude-nonspend", true) !== false);
   useEffect(() => { writeJSON("ledgerlens-exclude-nonspend", excludeNonSpend); }, [excludeNonSpend]);
 
@@ -235,6 +241,9 @@ export default function BankStatementAnalyzer() {
   /* ----- derived data ----- */
   const stats = useMemo(() => computeStats(txns, dfmt, { excludeNonSpend, mfmt }), [txns, dfmt, mfmt, excludeNonSpend]);
   const mom = useMemo(() => (txns ? monthOverMonth(txns, { excludeNonSpend }) : null), [txns, excludeNonSpend]);
+  const monthCount = useMemo(() => (txns ? groupByMonth(txns).length : 0), [txns]);
+  const showCompareTab = monthCount >= 2; // only when the data spans 2+ calendar months
+  const activeView = showCompareTab ? view : "dashboard";
   const budgetInfo = useMemo(() => (txns ? budgetProgress(txns, budgets) : null), [txns, budgets]);
 
   const deferredSearch = useDeferredValue(search); // keeps typing responsive on very large statements
@@ -274,6 +283,13 @@ export default function BankStatementAnalyzer() {
     setPendingRule(null);
   }
 
+  function markRent(p) {
+    const rule = { match: p.key, type: "debit", category: "Rent & Housing" };
+    const next = upsertRule(rules, rule);
+    setRules(next); saveRules(next);
+    setTxns((prev) => applyRules(prev, [rule]));
+  }
+
   function removeRule(index) {
     const next = deleteRule(rules, index);
     setRules(next); saveRules(next);
@@ -302,7 +318,13 @@ export default function BankStatementAnalyzer() {
       XLSX.utils.book_append_sheet(wb, ws, "Transactions");
       XLSX.writeFile(wb, `categorized-statement${suffix}.xlsx`);
     } else if (format === "pdf") {
-      await exportPdf(source, currency, { excludeNonSpend, filename: `categorized-statement${suffix}.pdf` });
+      const india = buildIndiaPdfData(source, cmpSettings); // null unless the rows span 2+ months
+      await exportPdf(source, currency, { excludeNonSpend, filename: `categorized-statement${suffix}.pdf`, india });
+    } else if (format === "csv-months") {
+      downloadBlob(new Blob([Papa.unparse(matrixRows(txns, cmpSettings))], { type: "text/csv" }), "categories-by-month.csv");
+    } else if (format === "excel-months") {
+      const XLSX = await import("xlsx");
+      XLSX.writeFile(matrixWorkbook(XLSX, txns, cmpSettings), "categories-by-month.xlsx");
     }
     setExportOpen(false);
   }
@@ -322,7 +344,7 @@ export default function BankStatementAnalyzer() {
           hasData={!!txns} addMoreRef={addMoreRef} onAddFiles={(f) => processFiles(f, true)}
           onNewFile={() => { setTxns(null); setFileName(""); setError(""); setWarning(""); }}
           exportOpen={exportOpen} setExportOpen={setExportOpen}
-          exportProps={{ filtersActive, scope: exportScope, setScope: setExportScope, visibleCount: visible.length, totalCount: txns ? txns.length : 0, onExport: doExport }}
+          exportProps={{ filtersActive, scope: exportScope, setScope: setExportScope, visibleCount: visible.length, totalCount: txns ? txns.length : 0, onExport: doExport, monthsAvailable: showCompareTab }}
         />
 
         {/* password / loading / error overlays — always available, not just on the
@@ -360,6 +382,18 @@ export default function BankStatementAnalyzer() {
               </Card>
             )}
 
+            {showCompareTab && (
+              <div role="tablist" aria-label="Report view" style={{ display: "flex", gap: 8 }}>
+                {[["dashboard", "Dashboard"], ["compare", "Compare months"]].map(([id, label]) => (
+                  <button key={id} role="tab" aria-selected={activeView === id} className={`chip ${activeView === id ? "on" : ""}`} onClick={() => setView(id)}>{label}</button>
+                ))}
+              </div>
+            )}
+
+            {activeView === "compare" ? (
+              <MonthCompare txns={txns} settings={cmpSettings} setSettings={setCmpSettings} onMarkRent={markRent} setCategory={setCategory} dfmt={dfmt} />
+            ) : (
+            <>
             <SummaryCards stats={stats} fmt={fmt} excludeNonSpend={excludeNonSpend} setExcludeNonSpend={setExcludeNonSpend} />
 
             <div className="grid-main">
@@ -385,6 +419,8 @@ export default function BankStatementAnalyzer() {
 
             <TransactionsTable visible={visible} search={search} setSearch={setSearch} typeFilter={typeFilter} setTypeFilter={setTypeFilter}
               sortBy={sortBy} setSortBy={setSortBy} catFilter={catFilter} setCatFilter={setCatFilter} setCategory={setCategory} fmt={fmt} dfmt={dfmt} />
+            </>
+            )}
           </div>
         )}
       </div>

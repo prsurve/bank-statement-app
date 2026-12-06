@@ -27,6 +27,21 @@ light/dark theme, and a feedback form.
   yearly cost; falls back to the repeat-payments list when none are found
 - **Category budgets:** optional monthly budget per category, with progress bars
   for the latest month (stored in this browser)
+- **Compare months (designed for Indian statements, amounts in ₹):** a tab that
+  appears once the data spans 2+ calendar months. Month vs month (defaults to the
+  latest two full months), quarter vs quarter and FY vs FY (Indian financial year,
+  same months so far), plus an all-months chart and categories × months table with
+  festive months (Diwali, Dussehra, Holi, Onam, Pongal) marked. It compares totals
+  and savings rate, categories, and India-specific groups: UPI (P2P vs P2M),
+  food delivery, SIPs (missing or bounced), NACH/EMI mandates (new or ended),
+  credit card bills (left out of spending by default), utilities (bi-monthly bills
+  compared with the previous bill), telecom, rent (with a one-click "this is rent"
+  rule), bank charges and cash. Salary credited on the 25th or later counts toward
+  the next month (toggle). A "what changed" card lists up to six insights by ₹
+  impact. The tax view tracks 80C, 80D, rent and 80TTA for the financial year
+  (organizer only, not tax advice, old regime). Export categories × months as CSV
+  or Excel (Indian number format); the PDF gains a comparison page and an FY tax page.
+  The festival dates (2024-2028) are approximate and only tag whole months.
 - **Remembered category rules:** change a row's category and choose "Always" to
   apply it to every matching merchant now and on future uploads; manage them
   from the "rules" chip (stored in this browser)
@@ -36,6 +51,7 @@ light/dark theme, and a feedback form.
   top categories, subscriptions) in the detected currency (the ISO code is used
   where the PDF font lacks the symbol, e.g. "INR")
 - Light/dark theme toggle (persisted locally)
+- The month comparison is built for Indian bank statements; other countries' statements still work everywhere else in the app
 - In-app feedback form that files a GitHub issue (see setup below)
 
 ## Development

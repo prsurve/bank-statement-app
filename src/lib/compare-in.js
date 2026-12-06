@@ -137,6 +137,7 @@ export function analyzeSalary(txns, { align = true } = {}) {
     if (months.size >= 2) employers.add(k);
   }
   const months = {};
+  const salaryTxns = new Set(); // the primary salary credits (not bonus), for re-timing income
   const byEmployer = new Map();
   for (const t of credits) {
     const k = normalizeMerchant(t.merchant);
@@ -157,10 +158,11 @@ export function analyzeSalary(txns, { align = true } = {}) {
       const sorted = group.slice().sort((x, y) => Math.abs(x.amount - med) - Math.abs(y.amount - med));
       const row = (months[mk] = months[mk] || { salary: 0, bonus: 0, employer, bonuses: [] });
       row.salary += sorted[0].amount;
+      salaryTxns.add(sorted[0]);
       for (const extra of sorted.slice(1)) { row.bonus += extra.amount; row.bonuses.push(extra); }
     }
   }
-  return { months, employers: [...employers] };
+  return { months, employers: [...employers], salaryTxns };
 }
 
 /** Month-to-month salary changes above `threshold` percent. */
@@ -324,8 +326,9 @@ export function festiveMonths(monthKeys) {
   return out;
 }
 
-function totalsOf(period, excludeCardBills) {
-  const inn = sum(period.txns.filter((t) => t.type === "credit"));
+function totalsOf(period, excludeCardBills, salary) {
+  // money in: other credits by date, plus salary counted in the month it is for (when alignment is on)
+  const inn = sum(period.txns.filter((t) => t.type === "credit" && !(salary && salary.salaryTxns.has(t)))) + (salary ? salaryForPeriod(salary, period) : 0);
   const out = sum(period.txns.filter((t) => countsAsSpend(t, excludeCardBills)));
   const days = period.coveredDays || null;
   return { in: inn, out, net: inn - out, savingsRate: inn > 0 ? ((inn - out) / inn) * 100 : null, count: period.txns.length, outPerDay: days ? out / days : null };
@@ -445,7 +448,7 @@ export function compareMonths(a, b, opts = {}) {
   const o = { excludeCardBills: true, alignSalary: true, ...opts };
   const all = o.all || [...a.txns, ...b.txns];
   o.salary = o.salary || analyzeSalary(all, { align: o.alignSalary });
-  const ta = totalsOf(a, o.excludeCardBills), tb = totalsOf(b, o.excludeCardBills);
+  const ta = totalsOf(a, o.excludeCardBills, o.salary), tb = totalsOf(b, o.excludeCardBills, o.salary);
   const totals = {
     in: change(ta.in, tb.in), out: change(ta.out, tb.out), net: change(ta.net, tb.net), count: change(ta.count, tb.count),
     savingsRate: { a: ta.savingsRate, b: tb.savingsRate, delta: ta.savingsRate !== null && tb.savingsRate !== null ? tb.savingsRate - ta.savingsRate : null },
@@ -490,13 +493,14 @@ function sipSummary(txns) {
 }
 
 /* ================= all-months view ================= */
-export function monthMatrix(txns, { excludeCardBills = true } = {}) {
+export function monthMatrix(txns, { excludeCardBills = true, alignSalary = true } = {}) {
   const months = groupByMonth(txns);
+  const salary = analyzeSalary(txns, { align: alignSalary });
   const festive = festiveMonths(months.map((m) => m.key));
   const totals = {};
   months.forEach((m) => { for (const [c, v] of Object.entries(byCategory(m, excludeCardBills))) (totals[c] = totals[c] || {})[m.key] = v; });
   const rows = Object.entries(totals).map(([category, perMonth]) => ({ category, values: months.map((m) => perMonth[m.key] || 0), total: Object.values(perMonth).reduce((s, v) => s + v, 0) })).sort((x, y) => y.total - x.total);
-  const stats = months.map((m) => totalsOf(m, excludeCardBills));
+  const stats = months.map((m) => totalsOf(m, excludeCardBills, salary));
   return { months: months.map((m) => ({ key: m.key, label: m.label, isPartial: m.isPartial, festive: festive[m.key] || [] })), rows, in: stats.map((s) => s.in), out: stats.map((s) => s.out), net: stats.map((s) => s.net) };
 }
 

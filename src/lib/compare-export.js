@@ -7,8 +7,8 @@ const INR_GROUPED = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 })
 export const INDIAN_EXCEL_FORMAT = "[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0";
 
 /** Categories as rows, months as columns, plus in / spending / net rows. */
-export function matrixRows(txns, { excludeCardBills = true, numeric = false } = {}) {
-  const m = monthMatrix(txns, { excludeCardBills });
+export function matrixRows(txns, { excludeCardBills = true, alignSalary = true, numeric = false } = {}) {
+  const m = monthMatrix(txns, { excludeCardBills, alignSalary });
   const cell = (n) => (numeric ? Math.round(n) : (n < 0 ? "-" : "") + INR_GROUPED.format(Math.abs(Math.round(n))));
   const head = ["Category", ...m.months.map((x) => x.label + (x.festive.length ? ` (${x.festive.join("/")})` : "") + (x.isPartial ? " (partial)" : "")), "Total"];
   const rows = m.rows.map((r) => [r.category, ...r.values.map(cell), cell(r.total)]);

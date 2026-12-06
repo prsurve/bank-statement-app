@@ -333,3 +333,21 @@ describe("month matrix", () => {
     expect(m.net).toEqual([800, -300]);
   });
 });
+
+describe("money in follows salary alignment", () => {
+  const t = [cr(2026, 8, 30, SAL, 85000), cr(2026, 9, 30, SAL, 85000), cr(2026, 10, 30, SAL, 95000), tx(2026, 9, 3, "UPI/DR/1/SWIGGY/ICIC", 400), tx(2026, 10, 3, "UPI/DR/1/SWIGGY/ICIC", 400), tx(2026, 11, 3, "UPI/DR/1/SWIGGY/ICIC", 400)];
+  it("counts a 30th salary in the next month's money in", () => {
+    const on = cmp(t, "2026-10", "2026-11");
+    expect(on.totals.in).toMatchObject({ a: 85000, b: 95000 });
+    const off = cmp(t, "2026-10", "2026-11", { alignSalary: false });
+    expect(off.totals.in).toMatchObject({ a: 95000, b: 0 });
+  });
+});
+
+describe("month matrix follows salary alignment", () => {
+  it("net per month uses aligned salary", () => {
+    const t = [cr(2026, 8, 30, SAL, 85000), cr(2026, 9, 30, SAL, 85000), tx(2026, 9, 5, "UPI/DR/1/SWIGGY/ICIC", 1000), tx(2026, 10, 5, "UPI/DR/1/SWIGGY/ICIC", 1000)];
+    expect(monthMatrix(t).in).toEqual([0, 85000, 85000]);
+    expect(monthMatrix(t, { alignSalary: false }).in).toEqual([85000, 85000, 0]);
+  });
+});
