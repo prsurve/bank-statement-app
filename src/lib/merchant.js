@@ -23,7 +23,7 @@ const BOILERPLATE = [
   /\bsent\s+using\s+\w+\b/gi,
   /\bpaid\s+via\s+\w+\b/gi,
 ];
-const HANDLE = /[\w.*]*\*{2,}[\w.*]*(?:@\s*[a-z]+)?|[\w.]+@\s*[a-z0-9]+/gi; // masked ids and name@bank handles
+const HANDLE = /[\w.*]*\*{2,}[\w.*]*(?:-\d(?![\d]))?(?:\s*@\s*[a-z]+)?|[\w.]+@\s*[a-z0-9]+/gi; // masked ids and name@bank handles
 const IFSC = /\b[A-Za-z]{4}0[A-Za-z0-9]{5,6}\b/g; // HDFC0001234, UTIB0AXLUPI
 const LONG_NUM = /\b\d{6,}\b/g;
 

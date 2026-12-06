@@ -60,3 +60,7 @@ describe("truncated tokens", () => {
     expect(joinWrapped(L("YHDF" + "0".repeat(36 - 4 - 19) + "/BILLDKINDIANCLEARI", "NG Value Dt"), LIMIT)).toContain("CLEARING Value");
   });
 });
+
+describe("handles split right before the @", () => {
+  it("glues a line that starts with @", () => expect(joinWrapped(L("UPI-JANE TEST-*************17-2", "@okicici-SRCB0000001-123"), LIMIT)).toBe("UPI-JANE TEST-*************17-2@okicici-SRCB0000001-123"));
+});

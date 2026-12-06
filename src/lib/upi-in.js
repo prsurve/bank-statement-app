@@ -43,6 +43,7 @@ export function parseUpi(desc) {
   const idPart = (after.match(/^-?\s*([\w.*]*)@/i) || [])[1] || "";
   const ifscM = after.match(new RegExp("\\b(" + BANK_CODE + ")\\b", "i"));
   const ifsc = ifscM ? ifscM[1].toLowerCase() : null;
+  const idTail = ((after.match(/\*+([a-z0-9._]*(?:-\d)?)\s*@/i) || [])[1] || "").toLowerCase();
   const rrnM = after.match(/\b\d{9,}\b-?\s*([^]*)$/);
   const memo = (rrnM ? rrnM[1] : "").replace(/value\s*dt.*$/i, "").replace(/payment from phone|payment for|execution test|mandate\s*execute|upi\s*intent|^upi$/gi, "").replace(/\s+/g, " ").trim();
   const payee = lite ? "UPI Lite top-up" : web ? "" : payeeRaw;
@@ -58,7 +59,7 @@ export function parseUpi(desc) {
   else if (web || !payee) kind = "unknown";
   else if (pseudoIfsc || businessName || gateway || autopay) kind = "merchant";
   else if (titled || realBranch) kind = "person";
-  return { payee, handle: handleM ? handleM[1].toLowerCase() : null, ifsc, memo, autopay, lite, web, kind, text: (payee + " " + memo).trim().toLowerCase() };
+  return { payee, handle: handleM ? handleM[1].toLowerCase() : null, ifsc, idTail, memo, autopay, lite, web, kind, text: (payee + " " + memo).trim().toLowerCase() };
 }
 
 /** Is this narration a UPI payment to a person (not a business, not a wallet)? */

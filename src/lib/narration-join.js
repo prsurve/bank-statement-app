@@ -45,7 +45,7 @@ export function gluesWithoutSpace(prev, next, limit) {
   const a = joinTokens(prev), b = joinTokens(next);
   if (!a || !b) return false;
   // a break right after an @, or between a handle's pieces, is never a word break
-  if (/[@/]$/.test(a)) return true;
+  if (/[@/]$/.test(a) || /^@/.test(b)) return true;
   const full = limit != null && limit - right(prev) <= 1.5 * charW(prev);
   if (/[^\s]-$/.test(a)) return true; // "...-" then the rest of the same token
   if (!full) return false; // the next word did not fit: an ordinary word wrap
