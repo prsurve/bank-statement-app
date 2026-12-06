@@ -1,9 +1,45 @@
 // Vercel serverless function — the only place the GitHub token is ever used.
 // Never expose GITHUB_TOKEN to client-side code; it's read from server env vars only.
+
+// Best-effort rate limit: 5 submissions per IP per hour. This Map lives in one
+// serverless instance's memory, so it resets on cold starts and isn't shared
+// between instances. It blunts casual spam; it is not a hard guarantee.
+const WINDOW_MS = 60 * 60 * 1000;
+const MAX_PER_WINDOW = 5;
+const hits = new Map(); // ip -> { count, resetAt }
+
+function rateLimited(ip, now = Date.now()) {
+  for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k); // keep the Map small
+  const entry = hits.get(ip);
+  if (!entry) { hits.set(ip, { count: 1, resetAt: now + WINDOW_MS }); return false; }
+  if (entry.count >= MAX_PER_WINDOW) return true;
+  entry.count++;
+  return false;
+}
+
+function clientIp(req) {
+  const fwd = req.headers["x-forwarded-for"];
+  if (typeof fwd === "string" && fwd) return fwd.split(",")[0].trim();
+  return req.headers["x-real-ip"] || (req.socket && req.socket.remoteAddress) || "unknown";
+}
+
+// "@user" in an issue body would notify that GitHub user; a zero-width space after "@" stops it.
+const neutralizeMentions = (s) => s.replace(/@/g, "@\u200b");
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  const contentType = String(req.headers["content-type"] || "");
+  if (!/^application\/json\b/i.test(contentType)) {
+    return res.status(415).json({ error: "Content-Type must be application/json." });
+  }
+
+  if (rateLimited(clientIp(req))) {
+    res.setHeader("Retry-After", "3600");
+    return res.status(429).json({ error: "Too many feedback submissions. Please try again later." });
   }
 
   const { message, email, honeypot } = req.body || {};
@@ -31,15 +67,20 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: "Feedback isn't configured on the server yet." });
   }
 
-  const firstLine = message.trim().split("\n")[0].slice(0, 60).trim();
-  const title = `Feedback: ${firstLine}${message.trim().length > firstLine.length ? "…" : ""}`;
+  const clean = neutralizeMentions(message.trim());
+  const firstLine = clean.split("\n")[0].slice(0, 60).trim();
+  const title = `Feedback: ${firstLine}${clean.length > firstLine.length ? "…" : ""}`;
+  // Issues in a public repo are world-readable, so only include the submitter's
+  // email when the repo is explicitly declared private.
+  const repoIsPrivate = process.env.FEEDBACK_REPO_PRIVATE === "true";
+  const from = repoIsPrivate && email && email.trim() ? neutralizeMentions(email.trim()) : "anonymous";
   const body = [
-    message.trim(),
+    clean,
     "",
     "---",
-    `From: ${email && email.trim() ? email.trim() : "anonymous"}`,
+    `From: ${from}`,
     `Submitted: ${new Date().toISOString()}`,
-    `User agent: ${req.headers["user-agent"] || "unknown"}`,
+    `User agent: ${neutralizeMentions(String(req.headers["user-agent"] || "unknown"))}`,
   ].join("\n");
 
   try {

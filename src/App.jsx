@@ -1,6 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import Papa from "papaparse";
-import * as XLSX from "xlsx";
 import { DARK, LIGHT, ThemeCtx, Card, GlobalStyle, MONO } from "./theme.jsx";
 import { buildTxns } from "./lib/parse.js";
 import { parsePdf } from "./lib/pdf.js";
@@ -71,8 +70,9 @@ export default function BankStatementAnalyzer() {
   function parseExcelFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         try {
+          const XLSX = await import("xlsx"); // lazy: only loaded when a spreadsheet is opened or exported
           const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array", cellDates: true });
           const ws = wb.Sheets[wb.SheetNames[0]];
           resolve(XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" }));
@@ -103,9 +103,9 @@ export default function BankStatementAnalyzer() {
         return { error: "Couldn't read this PDF. Try downloading the statement as CSV or Excel instead." };
       }
       if (res.needPassword) {
+        wrong = !!res.wrong; // true when the previous attempt's password was rejected
         password = await waitForPassword(fileLabel, wrong, skippable);
         if (password === null) return { error: "Skipped (no password provided)." };
-        wrong = false;
         continue;
       }
       setPwdNeeded(false);
@@ -251,6 +251,7 @@ export default function BankStatementAnalyzer() {
     if (format === "csv") {
       downloadBlob(new Blob([Papa.unparse(rows)], { type: "text/csv" }), `categorized-statement${suffix}.csv`);
     } else if (format === "excel") {
+      const XLSX = await import("xlsx");
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Transactions");

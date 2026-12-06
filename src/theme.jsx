@@ -42,7 +42,6 @@ export const Label = ({ children }) => {
 export function GlobalStyle({ P }) {
   return (
     <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
         * { box-sizing: border-box; }
         ::selection { background: ${P.accent}; color: #111; }
         select, input { outline: none; }

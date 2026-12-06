@@ -30,6 +30,7 @@ npm run dev      # start dev server (frontend only — see below for /api)
 npm run build    # production build to dist/
 npm run preview  # preview the production build locally
 npm run lint     # oxlint
+npm test         # vitest
 ```
 
 `npm run dev` only serves the frontend; the feedback form's `/api/feedback`
@@ -43,8 +44,8 @@ This is a Vite SPA with one serverless function (`api/feedback.js`).
 
 - **Build command:** `npm run build`
 - **Output directory:** `dist`
-- Vercel auto-detects both the Vite frontend and the `/api` function; no extra
-  config file is required.
+- Vercel auto-detects both the Vite frontend and the `/api` function.
+  `vercel.json` only adds security headers.
 
 ### Feedback form setup (optional)
 
@@ -57,6 +58,10 @@ real values:
   to just the target repo, with **Issues: Read & Write** permission, is
   enough — no broader access needed).
 - `GITHUB_REPO` — the target repo as `owner/repo`.
+- `FEEDBACK_REPO_PRIVATE` — set to `true` only if that repo is private. If it
+  isn't, the submitter's email is never written into the issue body. Also:
+  `@mentions` in feedback are neutralized, requests must be JSON, and each IP
+  is limited to 5 submissions per hour (best-effort, in memory per instance).
 
 See `.env.example` for the local-dev equivalent (copy to `.env.local`, used by
 `vercel dev`). If these aren't set, the form fails gracefully with an error
@@ -71,11 +76,17 @@ to Netlify without changes; only the feedback function would need porting.
 
 ## Notes
 
-- PDF parsing loads `pdf.js` from a CDN (`cdnjs.cloudflare.com`) at runtime —
-  the deployed site needs outbound access to that host for PDF uploads to
-  work. CSV/Excel parsing has no such dependency.
-- All statement parsing and exporting happens in the browser; statement files
-  and PDF passwords are never sent anywhere. The one exception is the
-  feedback form, which — only when you explicitly submit it — sends your
-  typed message (and optional email) to `api/feedback.js` to file a GitHub
-  issue.
+- PDF parsing uses the bundled `pdfjs-dist` package (the worker is served from
+  this site's own origin, with `isEvalSupported: false`) and is lazy-loaded only
+  when a PDF is opened. No third-party CDN is involved. Excel support uses the
+  official SheetJS build from `cdn.sheetjs.com` (installed through npm, bundled,
+  and also lazy-loaded). Fonts are self-hosted via `@fontsource`.
+- **Privacy:** all statement parsing and exporting happens in the browser;
+  statement files, transactions and PDF passwords are never sent anywhere.
+  The site does collect anonymous **page-view analytics** through Vercel
+  Analytics (page loads only, never statement contents). The feedback form,
+  only when you explicitly submit it, sends your typed message to
+  `api/feedback.js` to file a GitHub issue. Your optional email is added to the
+  issue only when `FEEDBACK_REPO_PRIVATE=true`.
+- `vercel.json` sets a strict Content-Security-Policy and other security
+  headers. `npm run preview` applies the same headers locally.

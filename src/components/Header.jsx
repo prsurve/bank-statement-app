@@ -29,7 +29,7 @@ export default function Header({
                   <li>Export to CSV, Excel or PDF — all rows or just the filtered ones</li>
                   <li>Light/dark theme, and everything runs locally in your browser</li>
                 </ul>
-                <div style={{ marginTop: 10, fontSize: 12, color: P.sub }}>🔒 Nothing is uploaded or stored — all parsing happens on your device.</div>
+                <div style={{ marginTop: 10, fontSize: 12, color: P.sub }}>🔒 Your statement data never leaves your browser — all parsing happens on your device and nothing is stored. The site does collect anonymous page-view analytics (Vercel Analytics); that never includes statement contents.</div>
                 <button className="chip" style={{ marginTop: 10 }} onClick={() => setAboutOpen(false)}>close</button>
               </Card>
             )}

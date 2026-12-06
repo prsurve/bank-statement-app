@@ -2,19 +2,19 @@ import { categorize } from "./categories.js";
 import { detectCurrency } from "./currency.js";
 import { parseDate, toNumber, merchantOf, detectDateOrder } from "./parse.js";
 
-/* ---------- PDF support (pdf.js from CDN) ---------- */
-export async function loadPdfJs() {
-  if (window.pdfjsLib) return window.pdfjsLib;
-  await new Promise((res, rej) => {
-    const s = document.createElement("script");
-    s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-    s.onload = res;
-    s.onerror = () => rej(new Error("cdn"));
-    document.head.appendChild(s);
-  });
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  return window.pdfjsLib;
+/* ---------- PDF support (pdfjs-dist, bundled and lazy-loaded only when a PDF is opened) ---------- */
+let pdfjsPromise = null;
+export function loadPdfJs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = Promise.all([
+      import("pdfjs-dist"),
+      import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+    ]).then(([pdfjs, worker]) => {
+      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      return pdfjs;
+    }).catch((e) => { pdfjsPromise = null; throw e; });
+  }
+  return pdfjsPromise;
 }
 
 export const RE_DATE = /^(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[-\s][A-Za-z]{3}[A-Za-z]*[-\s,]*\d{2,4})$/;
@@ -24,7 +24,7 @@ export async function parsePdf(arrayBuffer, password) {
   const pdfjsLib = await loadPdfJs();
   let pdf;
   try {
-    pdf = await pdfjsLib.getDocument({ data: arrayBuffer, password }).promise;
+    pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer), password, isEvalSupported: false }).promise;
   } catch (e) {
     if (e && (e.name === "PasswordException" || /password/i.test(String(e.message || "")))) {
       return { needPassword: true, wrong: !!password };
