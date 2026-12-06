@@ -1,6 +1,7 @@
 import { categorize } from "./categories.js";
 import { detectCurrency } from "./currency.js";
 import { parseDate, toNumber, merchantOf, detectDateOrder } from "./parse.js";
+import { parseSummary } from "./reconcile.js";
 
 /* ---------- PDF support (pdfjs-dist, bundled and lazy-loaded only when a PDF is opened) ---------- */
 let pdfjsPromise = null;
@@ -106,9 +107,6 @@ export function extractRawRows(pages) {
 export function joinNarration(lines) {
   return lines.map((l) => l.map((t) => t.str).join(" ")).join(" ");
 }
-
-/** The printed statement summary, when there is one (set in the reconciliation step). */
-export function parseSummary(_lines) { return null; }
 
 export async function parsePdf(arrayBuffer, password) {
   const pdfjsLib = await loadPdfJs();

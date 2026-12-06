@@ -3,6 +3,8 @@ import Papa from "papaparse";
 import { DARK, LIGHT, ThemeCtx, Card, GlobalStyle, MONO } from "./theme.jsx";
 import { buildTxns } from "./lib/parse.js";
 import { parsePdf, extractPdfLines } from "./lib/pdf.js";
+import { reconcile } from "./lib/reconcile.js";
+import ReconBadge from "./components/ReconBadge.jsx";
 import { currencyByCode, defaultCurrency, mixedCurrencyWarning } from "./lib/currency.js";
 import { downloadBlob } from "./lib/download.js";
 import { dateKey } from "./lib/dates.js";
@@ -53,6 +55,7 @@ export default function BankStatementAnalyzer() {
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
+  const [recon, setRecon] = useState([]); // one reconciliation report per uploaded statement
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -183,6 +186,7 @@ export default function BankStatementAnalyzer() {
     const accumulated = appendMode && txns ? txns.map((t) => ({ ...t })) : [];
     const seenCurrencies = appendMode && txns ? [currency] : [];
     const failed = [];
+    const reports = appendMode && txns ? recon.slice() : [];
     const fileRanges = [];
     if (accumulated.length) {
       const times = accumulated.map((t) => +t.date);
@@ -206,6 +210,7 @@ export default function BankStatementAnalyzer() {
           res = { error: "Unsupported file type." };
         }
         if (res.error) { failed.push(`${file.name}: ${res.error}`); continue; }
+        reports.push({ name: file.name, ...reconcile(res.txns, res.summary) }); // always computed, always shown
         accumulated.push(...applyRules(res.txns.map((x) => ({ ...x, source: file.name })), rules)); // remembered rules run after the built-in categorizer, only on new rows
         if (res.txns.length) {
           const times = res.txns.map((t) => +t.date);
@@ -244,6 +249,7 @@ export default function BankStatementAnalyzer() {
 
     setFileName(files.length > 1 || (appendMode && txns) ? `${appendMode && txns ? "multiple" : files.length} statements merged` : files[0].name);
     setTxns(deduped);
+    setRecon(reports);
     setCurrency(seenCurrencies[0] || defaultCurrency());
     setCatFilter(null); setPlatformFilter(null); setCardFilter(null); setSearch(""); setTypeFilter("all");
     const msgs = [];
@@ -418,7 +424,7 @@ export default function BankStatementAnalyzer() {
           aboutOpen={aboutOpen} setAboutOpen={setAboutOpen} fbOpen={fbOpen} setFbOpen={setFbOpen}
           rules={rules} onDeleteRule={removeRule}
           hasData={!!txns} addMoreRef={addMoreRef} onAddFiles={(f) => processFiles(f, true)} addCardRef={addCardRef} onAddCardFiles={addCardStatements}
-          onNewFile={() => { setCardStatements([]); setPlatformFilter(null); setCardFilter(null); setTxns(null); setFileName(""); setError(""); setWarning(""); }}
+          onNewFile={() => { setCardStatements([]); setPlatformFilter(null); setCardFilter(null); setTxns(null); setRecon([]); setFileName(""); setError(""); setWarning(""); }}
           exportOpen={exportOpen} setExportOpen={setExportOpen}
           exportProps={{ filtersActive, scope: exportScope, setScope: setExportScope, visibleCount: visible.length, totalCount: txns ? txns.length : 0, onExport: doExport, monthsAvailable: showCompareTab }}
         />
@@ -442,7 +448,7 @@ export default function BankStatementAnalyzer() {
 
         {!txns && (
           <UploadZone onFiles={(f) => processFiles(f, false)}
-            onSample={() => { setTxns(applyRules(sampleTxns(), rules)); setCurrency(currencyByCode("INR")); setFileName(""); setCatFilter(null); setPlatformFilter(null); setCardFilter(null); setSearch(""); setTypeFilter("all"); }} />
+            onSample={() => { setRecon([]); setTxns(applyRules(sampleTxns(), rules)); setCurrency(currencyByCode("INR")); setFileName(""); setCatFilter(null); setPlatformFilter(null); setCardFilter(null); setSearch(""); setTypeFilter("all"); }} />
         )}
 
         {txns && stats && (
@@ -450,6 +456,8 @@ export default function BankStatementAnalyzer() {
             <div style={{ color: P.sub, fontSize: 13, fontFamily: MONO }}>
               {fileName || "sample data"} · {stats.from.toLocaleDateString(currency.locale)} → {stats.to.toLocaleDateString(currency.locale)} · {stats.count} transactions
             </div>
+
+            <ReconBadge reports={recon} fmt={fmt} />
 
             {warning && (
               <Card style={{ borderColor: P.accent, display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
