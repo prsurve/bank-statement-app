@@ -1,6 +1,6 @@
 import { categorize } from "./categories.js";
 import { detectCurrency } from "./currency.js";
-import { parseDate, toNumber, merchantOf } from "./parse.js";
+import { parseDate, toNumber, merchantOf, detectDateOrder } from "./parse.js";
 
 /* ---------- PDF support (pdf.js from CDN) ---------- */
 export async function loadPdfJs() {
@@ -87,6 +87,7 @@ export async function parsePdf(arrayBuffer, password) {
 
   if (!sawAnyText) return { error: "This PDF has no selectable text (it's likely a scanned image). Download the statement again from NetBanking as Delimited/Excel instead." };
 
+  const dateOrder = detectDateOrder(rawRows.map((r) => r.dateStr)); // once per file
   const txns = [];
   let prevBal = null;
   for (const r of rawRows) {
@@ -128,7 +129,7 @@ export async function parsePdf(arrayBuffer, password) {
     } else continue;
     if (bal !== null) prevBal = bal;
 
-    const date = parseDate(r.dateStr);
+    const date = parseDate(r.dateStr, dateOrder);
     if (!date || (!debit && !credit)) continue;
     const desc = r.narration.replace(/\b\d{10,}\b/g, "").replace(/\s+/g, " ").trim();
     const isCredit = !!credit && !debit;

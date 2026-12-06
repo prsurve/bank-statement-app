@@ -4,7 +4,8 @@ import * as XLSX from "xlsx";
 import { DARK, LIGHT, ThemeCtx, Card, GlobalStyle, MONO } from "./theme.jsx";
 import { buildTxns } from "./lib/parse.js";
 import { parsePdf } from "./lib/pdf.js";
-import { CURRENCIES, defaultCurrency } from "./lib/currency.js";
+import { currencyByCode, defaultCurrency, mixedCurrencyWarning } from "./lib/currency.js";
+import { downloadBlob } from "./lib/download.js";
 import { computeStats } from "./lib/stats.js";
 import { sampleTxns } from "./lib/sample.js";
 import Header from "./components/Header.jsx";
@@ -139,7 +140,7 @@ export default function BankStatementAnalyzer() {
     setError(""); setWarning(""); setLoading(true);
 
     const accumulated = appendMode && txns ? txns.map((t) => ({ ...t })) : [];
-    let detectedCurrency = appendMode ? currency : null;
+    const seenCurrencies = appendMode && txns ? [currency] : [];
     const failed = [];
     const fileRanges = [];
     if (accumulated.length) {
@@ -169,7 +170,7 @@ export default function BankStatementAnalyzer() {
           const times = res.txns.map((t) => +t.date);
           fileRanges.push({ name: file.name, from: Math.min(...times), to: Math.max(...times) });
         }
-        if (res.currency && !detectedCurrency) detectedCurrency = res.currency;
+        if (res.currency) seenCurrencies.push(res.currency);
       } catch {
         failed.push(`${file.name}: couldn't be read.`);
       }
@@ -202,11 +203,13 @@ export default function BankStatementAnalyzer() {
 
     setFileName(files.length > 1 || (appendMode && txns) ? `${appendMode && txns ? "multiple" : files.length} statements merged` : files[0].name);
     setTxns(deduped);
-    setCurrency(detectedCurrency || defaultCurrency());
+    setCurrency(seenCurrencies[0] || defaultCurrency());
     setCatFilter(null); setSearch(""); setTypeFilter("all");
     const msgs = [];
     if (failed.length) msgs.push(`Some files had issues and were skipped: ${failed.join(" · ")}`);
     if (overlapNote) msgs.push(overlapNote);
+    const mixed = mixedCurrencyWarning(seenCurrencies);
+    if (mixed) msgs.push(mixed);
     setWarning(msgs.join(" "));
   }
 
@@ -239,14 +242,6 @@ export default function BankStatementAnalyzer() {
       Date: t.date.toLocaleDateString(currency.locale), Description: t.desc, Type: t.type,
       Amount: t.amount, Category: t.category, Merchant: t.merchant,
     }));
-  }
-
-  function downloadBlob(blob, name) {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(a.href);
   }
 
   async function doExport(format, requestedScope) {
@@ -316,7 +311,7 @@ export default function BankStatementAnalyzer() {
 
         {!txns && (
           <UploadZone onFiles={(f) => processFiles(f, false)}
-            onSample={() => { setTxns(sampleTxns()); setCurrency(CURRENCIES[0]); setFileName(""); setCatFilter(null); setSearch(""); setTypeFilter("all"); }} />
+            onSample={() => { setTxns(sampleTxns()); setCurrency(currencyByCode("INR")); setFileName(""); setCatFilter(null); setSearch(""); setTypeFilter("all"); }} />
         )}
 
         {txns && stats && (

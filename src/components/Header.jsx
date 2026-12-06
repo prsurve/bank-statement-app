@@ -45,7 +45,7 @@ export default function Header({
             <div style={{ display: "flex", gap: 8, position: "relative" }}>
               <button className="chip" onClick={() => addMoreRef.current && addMoreRef.current.click()}>+ add statement</button>
               <input ref={addMoreRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" multiple style={{ display: "none" }}
-                onChange={(e) => onAddFiles(e.target.files)} />
+                onChange={(e) => { const files = Array.from(e.target.files); e.target.value = ""; onAddFiles(files); }} />
               <button className="chip" onClick={() => setExportOpen((v) => !v)}>↓ export</button>
               <button className="chip" onClick={onNewFile}>new file</button>
               {exportOpen && <ExportPopover {...exportProps} />}

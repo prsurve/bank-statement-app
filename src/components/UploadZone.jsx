@@ -29,7 +29,7 @@ export default function UploadZone({ onFiles, onSample }) {
           <span className="chip on">choose file(s)</span>
         </div>
         <input ref={inputRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" multiple style={{ display: "none" }}
-          onChange={(e) => onFiles(e.target.files)} />
+          onChange={(e) => { const files = Array.from(e.target.files); e.target.value = ""; onFiles(files); }} />
       </div>
 
       <div style={{ textAlign: "center", marginTop: 22, color: P.sub, fontSize: 13 }}>
