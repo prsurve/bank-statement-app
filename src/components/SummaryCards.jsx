@@ -1,28 +1,37 @@
 import { Card, Label, MONO, useTheme } from "../theme.jsx";
+import { catColor } from "../lib/categories.js";
 
-export default function SummaryCards({ stats, fmt, excludeNonSpend, setExcludeNonSpend }) {
+export default function SummaryCards({ stats, fmt, excludeNonSpend, setExcludeNonSpend, countCardBills, setCountCardBills, cardStatementsLoaded, spendMode, setSpendMode }) {
   const P = useTheme();
+  const cardColor = catColor("Credit Card Bill");
+  const parts = [excludeNonSpend && "transfers & investments", !countCardBills && stats.cardBills > 0 && "card bills"].filter(Boolean).join(", ");
+  const exclNote = stats.excludedDr > 0 && parts ? ` · excl. ${fmt(stats.excludedDr)} (${parts})` : "";
+  const total = stats.grossCr + stats.grossDr;
   return (
     <>
       {/* money flow signature bar */}
       <Card>
         <Label>money flow</Label>
         <div style={{ display: "flex", height: 26, borderRadius: 8, overflow: "hidden", marginTop: 10, border: `1px solid ${P.line}` }}>
-          <div style={{ width: `${(stats.grossCr / (stats.grossCr + stats.grossDr)) * 100}%`, background: P.credit, minWidth: 4 }} title="Money in" />
-          <div style={{ flex: 1, background: P.debit }} title="Money out" />
+          <div style={{ width: `${(stats.grossCr / total) * 100}%`, background: P.credit, minWidth: 4 }} title="Money in" />
+          <div style={{ width: `${(stats.directDr / total) * 100}%`, background: P.debit }} title="Direct spending" />
+          {stats.cardBills > 0 && <div style={{ width: `${(stats.cardBills / total) * 100}%`, background: cardColor, minWidth: 4 }} title="Credit card bills" />}
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 13, fontFamily: MONO }}>
           <span style={{ color: P.credit }}>▲ in {fmt(stats.grossCr)}</span>
-          <span style={{ color: P.debit }}>▼ out {fmt(stats.grossDr)}</span>
+          <span>
+            <span style={{ color: P.debit }}>▼ spending {fmt(stats.directDr)}</span>
+            {stats.cardBills > 0 && <span style={{ color: cardColor }}> · ▣ card bills {fmt(stats.cardBills)}</span>}
+          </span>
         </div>
       </Card>
 
       {/* stat cards */}
       <div className="grid-cards">
         {[
-          { l: "total credited", v: fmt(stats.totalCr), c: P.credit, s: excludeNonSpend && stats.returnsCr > 0 ? `${stats.crCount} txns · excl. ${fmt(stats.returnsCr)} investment returns` : `${stats.crCount} txns` },
-          { l: "total debited", v: fmt(stats.totalDr), c: P.debit, s: excludeNonSpend ? `${stats.drCount} txns · excl. ${fmt(stats.excludedDr)} transfers, investments & card bills` : `${stats.drCount} txns` },
-          { l: "net for period", v: (stats.net >= 0 ? "+" : "−") + fmt(Math.abs(stats.net)), c: stats.net >= 0 ? P.credit : P.debit, s: (stats.net >= 0 ? "you saved" : "spent over income") + (excludeNonSpend ? " (excl. transfers, investments & card bills)" : "") },
+          { l: "total credited", v: fmt(stats.totalCr), c: P.credit, s: excludeNonSpend && stats.returnsCr + stats.cardCr > 0 ? `${stats.crCount} txns · excl. ${fmt(stats.returnsCr + stats.cardCr)} investment returns & card credits` : `${stats.crCount} txns` },
+          { l: "total debited", v: fmt(stats.totalDr), c: P.debit, s: `${stats.drCount} txns${exclNote}` },
+          { l: "net for period", v: (stats.net >= 0 ? "+" : "−") + fmt(Math.abs(stats.net)), c: stats.net >= 0 ? P.credit : P.debit, s: (stats.net >= 0 ? "you saved" : "spent over income") + (parts ? ` (excl. ${parts})` : "") },
           { l: "avg daily spend", v: fmt(Math.round(stats.avgDaily)), c: P.ink, s: "on active days" },
         ].map((k) => (
           <Card key={k.l}>
@@ -35,8 +44,19 @@ export default function SummaryCards({ stats, fmt, excludeNonSpend, setExcludeNo
 
       <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: P.sub, cursor: "pointer", fontFamily: MONO }}>
         <input type="checkbox" checked={excludeNonSpend} onChange={(e) => setExcludeNonSpend(e.target.checked)} />
-        Exclude transfers, investments &amp; card bills from spending
+        Exclude transfers &amp; investments from spending
       </label>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: P.sub, cursor: "pointer", fontFamily: MONO }}>
+        <input type="checkbox" checked={countCardBills} onChange={(e) => setCountCardBills(e.target.checked)} />
+        Count card bills as spending (off: they pay for purchases counted elsewhere, so they are shown separately)
+      </label>
+
+      {cardStatementsLoaded && (
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: P.sub, cursor: "pointer", fontFamily: MONO }}>
+          <input type="checkbox" checked={spendMode === "bank+card"} onChange={(e) => setSpendMode(e.target.checked ? "bank+card" : "bank")} />
+          Bank + card spending (deduplicated): count card purchases from the loaded card statements, leave those cards' bills out
+        </label>
+      )}
 
       {stats.biggest && (
         <Card style={{ borderLeft: `3px solid ${P.accent}` }}>

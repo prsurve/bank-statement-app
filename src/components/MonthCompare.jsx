@@ -40,7 +40,7 @@ function DivergingBar({ delta, max }) {
 
 const sel = (P) => ({ background: P.panel2, border: `1px solid ${P.line}`, borderRadius: 8, color: P.ink, padding: "6px 8px", fontSize: 13 });
 
-export default function MonthCompare({ txns, invest, settings, setSettings, onMarkRent, setCategory, dfmt }) {
+export default function MonthCompare({ txns, invest, cards, settings, setSettings, onMarkRent, setCategory, dfmt }) {
   const P = useTheme();
   const { alignSalary, excludeCardBills, excludeInvestments = true, homeLoanPrincipal } = settings;
   const [mode, setMode] = useState("month");
@@ -66,9 +66,9 @@ export default function MonthCompare({ txns, invest, settings, setSettings, onMa
   })();
 
   const result = useMemo(
-    () => (pair ? compareMonths(pair[0], pair[1], { all: txns, excludeCardBills, excludeInvestments, alignSalary, salary, invest }) : null),
+    () => (pair ? compareMonths(pair[0], pair[1], { all: txns, excludeCardBills, excludeInvestments, alignSalary, salary, invest, cards }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pair && pair[0].key + pair[0].label, pair && pair[1].key + pair[1].label, txns, excludeCardBills, excludeInvestments, alignSalary, salary, invest],
+    [pair && pair[0].key + pair[0].label, pair && pair[1].key + pair[1].label, txns, excludeCardBills, excludeInvestments, alignSalary, salary, invest, cards],
   );
 
   const matrix = useMemo(() => (months.length >= 3 ? monthMatrix(txns, { excludeCardBills, excludeInvestments, alignSalary }) : null), [txns, months.length, excludeCardBills, excludeInvestments, alignSalary]);
@@ -367,6 +367,14 @@ function SectionDetail({ id, sec, result, pair, excludeCardBills, onMarkRent }) 
         <Pair label="auto-debits and EMIs" a={sec.a} b={sec.b} />
         {d.nach.started.filter((m) => m.cls !== "SIP").map((m) => <div key={m.name + m.cls} style={{ marginTop: 4 }}>＋ New {m.cls} mandate: {m.name}, {fmtINR(m.amount)} a month</div>)}
         {d.nach.stopped.filter((m) => m.cls !== "SIP").map((m) => <div key={m.name + m.cls} style={{ marginTop: 4 }}>－ Ended {m.cls} mandate: {m.name} ({fmtINR(m.amount)} a month)</div>)}
+      </div>
+    );
+  }
+  if (id === "cards" && d.cards.length) {
+    return (
+      <div>
+        {d.cards.map((c) => <Pair key={c.id} label={c.name} a={c.a} b={c.b} />)}
+        <div style={{ marginTop: 4 }}>Credit card bill payments are {excludeCardBills ? "left out of spending and category totals (their purchases are already counted when you make them)" : "included in spending"}. This row always shows them.</div>
       </div>
     );
   }

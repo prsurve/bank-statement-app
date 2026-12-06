@@ -1,10 +1,12 @@
 import { isInvestmentNarration } from "./invest-in.js";
+import { isCardBillNarration, isCardCreditNarration } from "./cards-in.js";
 
 /* ---------- categories (keyword lists mix Indian and global brands/terms so the
    app works for statements from any country, not just HDFC/India) ---------- */
 export const CATS = [
   // first, so card-bill payments are never mistaken for generic bills or shopping
-  { name: "Credit Card Bill", color: "#9575CD", keys: ["cred","cc payment","credit card","creditcard","card bill","hdfc card","icici card","sbi card","axis card","amex","american express"] },
+  // no keyword list: card bill payments are decided by the detector in cards-in.js
+  { name: "Credit Card Bill", color: "#9575CD", keys: [] },
   { name: "Food & Dining", color: "#FF8A5C", keys: ["swiggy","zomato","dominos","domino","mcdonald","kfc","pizza","restaurant","cafe","biryani","hotel","eatfit","dhaba","food","starbucks","subway","burger king","wendy","chipotle","taco bell","doordash","uber eats","ubereats","grubhub","just eat","deliveroo","costa coffee","dunkin","panera","pizza hut","five guys"] },
   { name: "Groceries", color: "#9CCC65", keys: ["bigbasket","blinkit","zepto","zeptomarketplace","instamart","dmart","d-mart","grofers","grocery","supermarket","kirana","reliance fresh","more retail","walmart","target","costco","whole foods","trader joe","kroger","safeway","tesco","sainsbury","asda","aldi","lidl","morrisons","waitrose"] },
   { name: "Shopping", color: "#CE93D8", keys: ["amazon","flipkart","myntra","ajio","meesho","nykaa","snapdeal","tatacliq","croma","decathlon","ikea","mall","store","ebay","best buy","etsy","shein","h&m","zara","asos","alibaba","aliexpress","costco wholesale"] },
@@ -26,6 +28,8 @@ export const CREDIT_CATS = [
   { name: "Salary", color: "#3ECF8E", keys: ["salary","sal cr","payroll","wages","direct deposit","direct dep"] },
   { name: "Interest", color: "#7986CB", keys: ["interest","int.cr","int cr"] },
   { name: "Refund / Cashback", color: "#F5C451", keys: ["refund","cashback","reversal","rev-","chargeback"] },
+  // CRED cashback, issuer refunds, loan-on-card disbursals (decided by cards-in.js)
+  { name: "Card Credits", color: "#BA68C8", keys: [] },
   // credits from brokers, MF redemptions, dividends, IPO refunds, maturities (decided by invest-in.js)
   { name: "Investment Returns", color: "#5C6BC0", keys: [] },
   { name: "Money Received", color: "#4FC3F7", keys: [] },
@@ -48,17 +52,16 @@ for (const c of [...CATS, ...CREDIT_CATS]) c.re = compileKeys(c.keys);
 
 const TRANSFER_RE = compileKeys(["upi","imps","neft","rtgs","paytm","phonepe","gpay","google pay","to transfer","trf","wire transfer","ach","swift","sepa","eft","zelle","venmo","cash app","cashapp","paypal","e-transfer","etransfer"]);
 
-const CARD_BILLDESK = /billdesk.*\bcard|\bcard.*billdesk/;
-
 export function categorize(desc, isCredit) {
   const d = (desc || "").toLowerCase();
   if (isCredit) {
     if (isInvestmentNarration(d, "credit")) return "Investment Returns";
+    if (isCardCreditNarration(d)) return "Card Credits";
     for (const c of CREDIT_CATS) if (c.re && c.re.test(d)) return c.name;
     return "Money Received";
   }
-  if (CARD_BILLDESK.test(d)) return "Credit Card Bill"; // "BILLDESK ... CARD" style payments
   for (const c of CATS) {
+    if (c.name === "Credit Card Bill") { if (isCardBillNarration(d)) return c.name; continue; }
     if (c.name === "Investments") { if (isInvestmentNarration(d, "debit")) return c.name; continue; }
     if (c.re && c.re.test(d)) return c.name;
   }

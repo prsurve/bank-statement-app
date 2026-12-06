@@ -7,7 +7,7 @@ import { usePopover } from "./usePopover.js";
 
 export default function Header({
   themeMode, onToggleTheme, aboutOpen, setAboutOpen, fbOpen, setFbOpen,
-  rules, onDeleteRule, hasData, addMoreRef, onAddFiles, onNewFile, exportOpen, setExportOpen,
+  rules, onDeleteRule, hasData, addMoreRef, onAddFiles, addCardRef, onAddCardFiles, onNewFile, exportOpen, setExportOpen,
   exportProps,
 }) {
   const P = useTheme();
@@ -35,6 +35,7 @@ export default function Header({
                   <li>Spending/income breakdowns, daily &amp; monthly activity, month-over-month, balance trend, top merchants, investments</li>
                   <li>“Compare months” tab (when the data spans 2+ months): designed for Indian statements, in ₹. Month, quarter and FY comparisons, UPI / SIP / NACH / utilities / rent insights, festive months and an old-regime tax organizer</li>
                   <li>Investments: SIPs (paid, missed, bounced, step-ups), broker deposits and payouts, IPOs, NPS, PPF, gold and more, detected for Indian brokers, fund houses and platforms</li>
+                  <li>Credit cards: bill payments detected per card (issuer and last 4), kept out of spending by default, with missed / late / bounced / minimum-due flags; optional card statement import checks each bill was paid</li>
                   <li>Detects subscriptions and recurring charges, with estimated next charge and yearly cost</li>
                   <li>Optional monthly category budgets and remembered category rules (stored only in this browser)</li>
                   <li>Honest spending totals: transfers, investments &amp; card bills can be left out</li>
@@ -61,6 +62,9 @@ export default function Header({
               <button className="chip" onClick={() => addMoreRef.current && addMoreRef.current.click()}>+ add statement</button>
               <input ref={addMoreRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" multiple style={{ display: "none" }}
                 onChange={(e) => { const files = Array.from(e.target.files); e.target.value = ""; onAddFiles(files); }} />
+              <button className="chip" onClick={() => addCardRef.current && addCardRef.current.click()}>+ add credit card statement</button>
+              <input ref={addCardRef} type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" multiple style={{ display: "none" }}
+                onChange={(e) => { const files = Array.from(e.target.files); e.target.value = ""; onAddCardFiles(files); }} />
               <button ref={exporter.triggerRef} className="chip" aria-expanded={exportOpen} aria-haspopup="dialog" onClick={() => setExportOpen((v) => !v)}>↓ export</button>
               <button className="chip" onClick={onNewFile}>new file</button>
               {exportOpen && <ExportPopover panelRef={exporter.panelRef} {...exportProps} />}

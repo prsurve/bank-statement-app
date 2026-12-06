@@ -39,7 +39,7 @@ export function matrixWorkbook(XLSX, txns, opts) {
 const inr = (n) => (n < 0 ? "-" : "") + "INR " + INR_GROUPED.format(Math.abs(Math.round(n)));
 const pct = (c) => (c.isNew ? "new" : `${c.pct >= 0 ? "+" : ""}${c.pct.toFixed(0)}%`);
 // the PDF font only prints plain ASCII; arrows and the rupee sign in insight text need translating
-const ascii = (s) => s.replace(/₹/g, "INR ").replace(/→/g, "->").replace(/−/g, "-").replace(/INR\s+INR/g, "INR");
+const ascii = (s) => s.replace(/•/g, "x").replace(/₹/g, "INR ").replace(/→/g, "->").replace(/−/g, "-").replace(/INR\s+INR/g, "INR");
 
 export function buildIndiaPdfData(txns, { excludeCardBills = true, excludeInvestments = true, alignSalary = true, homeLoanPrincipal = 0 } = {}) {
   const months = groupByMonth(txns);

@@ -49,7 +49,7 @@ const BOUNCE_RE = compileKeys(["return", "returned", "rtn", "rev", "reversal", "
 export const isBounce = (desc) => has(BOUNCE_RE, desc);
 
 /* ---------- credit card bills ---------- */
-export const isCardBill = (t) => t.category === "Credit Card Bill" || categorize(t.desc, false) === "Credit Card Bill";
+export const isCardBill = (t) => t.category === "Credit Card Bill";
 
 /* ---------- utilities ---------- */
 const BOARDS = [

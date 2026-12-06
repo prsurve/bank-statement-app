@@ -32,10 +32,10 @@ export function buildPdfSummary(txns, currency, { excludeNonSpend = false } = {}
     range: `${dateFmt(s.from)} - ${dateFmt(s.to)}  |  ${s.count} transactions  |  currency: ${currency.code}`,
     totals: [
       { label: "Money in", value: money(s.totalCr, 2) },
-      { label: excludeNonSpend ? "Spending (excl. transfers, investments & card bills)" : "Money out", value: money(s.totalDr, 2) },
+      { label: excludeNonSpend ? "Spending (excl. transfers, investments & card bills)" : s.cardBills > 0 ? "Money out (excl. card bills)" : "Money out", value: money(s.totalDr, 2) },
       { label: "Net for period", value: (s.net < 0 ? "-" : "+") + money(Math.abs(s.net), 2) },
     ],
-    note: excludeNonSpend && s.excludedDr > 0 ? `Excludes ${money(s.excludedDr, 2)} of transfers, investments and card bills from spending.` : "",
+    note: s.excludedDr > 0 ? `Excludes ${money(s.excludedDr, 2)} of ${[excludeNonSpend && "transfers and investments", s.cardBills > 0 && "card bills"].filter(Boolean).join(" and ")} from spending.` : "",
     categories: s.catData.slice(0, 8).map((c) => [c.name, money(c.value, 2), `${((c.value / spendTotal) * 100).toFixed(1)}%`]),
     subscriptions: s.subscriptions.slice(0, 12).map((x) => [
       x.name, CADENCE_LABEL[x.cadence], money(x.typical, 2), dateFmt(x.last), money(x.yearlyCost, 0),
