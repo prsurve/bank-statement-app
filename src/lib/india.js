@@ -11,7 +11,7 @@ export const isFoodDelivery = (desc) => has(FOOD_RE, desc);
 
 /* ---------- UPI ---------- */
 export const isUpi = (desc) => /^\s*upi[/\-\s]/i.test(String(desc || ""));
-const P2M_MARKER_RE = compileKeys(["pay", "merchant", "store", "mart", "shop", "enterprises", "services", "restaurant", "cafe", "hotel", "bazaar", "foods", "traders", "stores", "pvt", "ltd", "limited", "technologies", "retail", "coffee", "tea", "bakery", "sweets", "electronics", "medical", "medicals", "pharmacy", "supermarket", "bhandar", "dairy", "kirana", "general", "mobiles", "fuels", "petroleum"]);
+const P2M_MARKER_RE = compileKeys(["pay", "merchant", "store", "mart", "shop", "enterprises", "services", "restaurant", "cafe", "hotel", "bazaar", "foods", "traders", "stores", "pvt", "ltd", "limited", "technologies", "retail", "coffee", "tea", "bakery", "sweets", "electronics", "medical", "medicals", "pharmacy", "supermarket", "bhandar", "dairy", "kirana", "general", "mobiles", "fuels", "petroleum", "jewellers", "jewellery"]);
 const MERCHANT_CATS = new Set(CATS.map((c) => c.name).filter((n) => !["Transfers", "Other", "Rent & Housing", "ATM / Cash", "Fees & Charges"].includes(n)));
 /** "P2P" (payee looks like a person), "P2M" (merchant), or null when the row isn't a UPI payment. */
 export function upiKind(t) {

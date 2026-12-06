@@ -303,9 +303,14 @@ export function nachChanges(allTxns, prev, period) {
   const before = nachMap(allTxns.filter((t) => t.date < startOf(period)));
   const now = nachMap(period.txns), was = nachMap(prev.txns);
   const hasHistory = allTxns.some((t) => t.date < startOf(period));
+  // "stopped" needs a mandate that ran in 2+ months, so a one-off or annual debit isn't called ended
+  const monthsSeen = new Map();
+  for (const mk of new Set(allTxns.map((x) => monthKey(x.date)))) {
+    for (const k of nachMap(allTxns.filter((x) => monthKey(x.date) === mk)).keys()) monthsSeen.set(k, (monthsSeen.get(k) || 0) + 1);
+  }
   return {
     started: hasHistory ? [...now].filter(([k]) => !before.has(k)).map(([, v]) => v) : [],
-    stopped: [...was].filter(([k]) => !now.has(k)).map(([, v]) => v),
+    stopped: [...was].filter(([k]) => !now.has(k) && (monthsSeen.get(k) || 0) >= 2).map(([, v]) => v),
   };
 }
 
@@ -393,9 +398,9 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
     // SIPs
     if (!endsEarly) for (const m of missingSips(all, b.key)) add("missing-sip", `${m.fund} SIP of ${fmtINR(m.amount)} is missing in ${b.label} (it ran in each of the previous 2 months).`, m.amount);
     for (const t of bouncedDebits(b.txns)) add("bounced", `A ${fmtINR(t.amount)} ${IN.isSip(t.desc) ? "SIP" : "auto-debit"} was returned or bounced (${shortName(t)}).`, t.amount);
-    // NACH mandates
-    for (const m of nach.started) add("nach-new", `New ${m.cls === "EMI" ? "EMI" : m.cls + " auto-debit"} mandate: ${shortName({ merchant: m.name })}, ${fmtINR(m.amount)} a month, first seen in ${b.label}.`, m.amount);
-    for (const m of nach.stopped) add("nach-closed", `${m.cls === "EMI" ? "EMI" : m.cls + " auto-debit"} mandate ended: ${shortName({ merchant: m.name })} (${fmtINR(m.amount)} a month).`, m.amount);
+    // NACH mandates (SIP mandates are reported by the SIP insights above)
+    for (const m of nach.started.filter((x) => x.cls !== "SIP")) add("nach-new", `New ${m.cls === "EMI" ? "EMI" : m.cls + " auto-debit"} mandate: ${shortName({ merchant: m.name })}, ${fmtINR(m.amount)} a month, first seen in ${b.label}.`, m.amount);
+    for (const m of nach.stopped.filter((x) => x.cls !== "SIP")) add("nach-closed", `${m.cls === "EMI" ? "EMI" : m.cls + " auto-debit"} mandate ended: ${shortName({ merchant: m.name })} (${fmtINR(m.amount)} a month).`, m.amount);
   }
 
   // salary
@@ -409,9 +414,10 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
   if (bonus > 0) add("bonus", `Bonus / variable credit of ${fmtINR(bonus)} from your employer in ${b.label}.`, bonus);
 
   // single outliers behind a category jump
+  const aMerchants = new Set(a.txns.filter(isDebit).map((x) => normalizeMerchant(x.merchant)));
   for (const c of cats.filter((x) => x.delta > 0).slice(0, 3)) {
     const biggest = b.txns.filter((t) => countsAsSpend(t, opts.excludeCardBills) && t.category === c.name).sort((x, y) => y.amount - x.amount)[0];
-    if (!biggest || biggest.amount <= 0.5 * c.delta || c.a === 0) continue;
+    if (!biggest || biggest.amount <= 0.5 * c.delta || c.a === 0 || aMerchants.has(normalizeMerchant(biggest.merchant))) continue; // a recurring charge isn't an outlier
     const adj = ((c.b - biggest.amount - c.a) / c.a) * 100;
     const word = Math.abs(adj) <= 10 ? "flat" : adj > 0 ? `up ${adj.toFixed(0)}%` : `down ${Math.abs(adj).toFixed(0)}%`;
     add("outlier", `Excluding the ${fmtINR(biggest.amount)} ${shortName(biggest)} purchase, ${c.name} was ${word}.`, biggest.amount);
@@ -426,7 +432,12 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
       if (avg > 0 && totalsB.out > avg * 1.25) add("festive", `${fest.join(" / ")} month: spending of ${fmtINR(totalsB.out)} is ${(((totalsB.out - avg) / avg) * 100).toFixed(0)}% above your ${trailing.length}-month average (${fmtINR(avg)}).`, totalsB.out - avg);
     }
   }
-  return out.sort((x, y) => y.impact - x.impact).slice(0, 6);
+  // best insight of each kind first (so a small ₹50 price change isn't crowded out by big one-offs), then fill by impact
+  const byImpact = out.slice().sort((x, y) => y.impact - x.impact);
+  const picked = [];
+  for (const i of byImpact) if (!picked.some((p) => p.kind === i.kind) && picked.length < 6) picked.push(i);
+  for (const i of byImpact) if (!picked.includes(i) && picked.length < 6) picked.push(i);
+  return picked.sort((x, y) => y.impact - x.impact);
 }
 
 /* ================= the comparison ================= */

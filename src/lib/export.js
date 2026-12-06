@@ -43,7 +43,7 @@ export function buildPdfSummary(txns, currency, { excludeNonSpend = false } = {}
   };
 }
 
-export async function exportPdf(txns, currency, { excludeNonSpend, filename }) {
+export async function exportPdf(txns, currency, { excludeNonSpend, filename, india = null }) {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ orientation: "landscape" });
   const summary = buildPdfSummary(txns, currency, { excludeNonSpend });
@@ -89,6 +89,26 @@ export async function exportPdf(txns, currency, { excludeNonSpend, filename }) {
       doc.text("No recurring subscriptions detected.", 14, y + 2);
       doc.setTextColor(0);
     }
+    doc.addPage();
+  }
+  if (india) {
+    // month comparison page, then the FY tax summary (rupee amounts printed with the INR code)
+    const c = india.comparison;
+    doc.setFontSize(16); doc.text(c.title, 14, 16);
+    doc.setFontSize(9); doc.setTextColor(110); if (c.note) doc.text(c.note, 14, 22); doc.setTextColor(0);
+    autoTable(doc, { startY: 26, head: [["", ...c.columns, "Change"]], body: c.headline, styles: { fontSize: 9 }, headStyles: head, columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" } }, margin: { left: 14 } });
+    autoTable(doc, { startY: doc.lastAutoTable.finalY + 6, head: [["Category", ...c.columns, "Change"]], body: c.categories, styles: { fontSize: 9 }, headStyles: head, columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" } }, margin: { left: 14 } });
+    if (c.insights.length) {
+      let y = doc.lastAutoTable.finalY + 10;
+      doc.setFontSize(11); doc.text("What changed", 14, y);
+      doc.setFontSize(9);
+      for (const line of c.insights) { y += 6; doc.text(doc.splitTextToSize("- " + line, 260), 14, y); }
+    }
+    doc.addPage();
+    const x = india.tax;
+    doc.setFontSize(16); doc.text(x.title, 14, 16);
+    autoTable(doc, { startY: 22, head: [["Head", "Amount", "Detail"]], body: x.rows, styles: { fontSize: 9 }, headStyles: head, columnStyles: { 1: { halign: "right" } }, margin: { left: 14 } });
+    doc.setFontSize(9); doc.setTextColor(110); doc.text(x.note, 14, doc.lastAutoTable.finalY + 8); doc.setTextColor(0);
     doc.addPage();
   }
   doc.setFontSize(14);
