@@ -56,8 +56,8 @@ function byShape(raw, clean) {
   // ACH D- / ACH C- <name>-<mandate or folio>
   m = clean.match(/^\s*(?:n?ach|ecs)\s*[dc]?(?:r)?\s*-\s*(?:tp\s+ach\s+)?([^-]+)(?:-([^-]+))?/i);
   if (m) {
-    // a purely alphabetic second segment is a product name ("HDFC BANK LTD-PERSONAL LOAN EMI"); an id-like one is a mandate number
-    const product = m[2] && /^[A-Za-z ]{8,}$/.test(m[2].trim()) && !isNoise(m[2]) ? tidy(m[2]) : null;
+    // a multi-word alphabetic second segment is a product name ("HDFC BANK LTD-PERSONAL LOAN EMI"); an id-like one is a mandate number
+    const product = m[2] && /^[A-Za-z]+(?: [A-Za-z]+)+$/.test(m[2].trim()) && !isNoise(m[2]) ? tidy(m[2]) : null;
     const name = product || tidy(m[1].replace(/\b\d\w*\b/g, " "));
     if (/^sip$/i.test(name)) return "SIP mandate";
     if (!isNoise(name)) return name;

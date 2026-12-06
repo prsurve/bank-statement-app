@@ -15,6 +15,7 @@ describe("merchantOf: the payee, not the bank's boilerplate", () => {
     ["NEFT Cr-TEST0000001-ACME WIDGETS PRIVATE LIMITED-Jane Doe-TESTH000000A SALARY JAN Value Dt 30/01/2030", "ACME WIDGETS PRIVATE LIMITED"],
     ["Net PI to HSL Sec A/c 1234567-00602340029392 Value Dt 08/01/2030 Ref 000800000008", "HDFC Securities"],
     ["ACH D- HDFC BANK LTD-PERSONAL LOAN EMI", "PERSONAL LOAN EMI"],
+    ["ACH D- ZERODHA BROKING LTD-ABCDEFGHJK Value Dt 01/01/2030", "ZERODHA BROKING LTD"], // an all-letter mandate id is not a product name
     ["UPI/DR/6002/SWIGGY/ICIC/order", "SWIGGY"],
   ])("%s", (d, m) => expect(merchantOf(d)).toBe(m));
 

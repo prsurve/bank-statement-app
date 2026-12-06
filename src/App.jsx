@@ -32,6 +32,8 @@ import SummaryCards from "./components/SummaryCards.jsx";
 import { SpendingPie, ActivityChart, IncomePie, BalanceChart } from "./components/Charts.jsx";
 import TopMerchants, { RepeatPayments } from "./components/TopMerchants.jsx";
 import Investments from "./components/Investments.jsx";
+import AutoDebits from "./components/AutoDebits.jsx";
+import { detectAutoDebits, summarizeAutoDebits } from "./lib/autodebit-in.js";
 import Subscriptions from "./components/Subscriptions.jsx";
 import MonthOverMonth from "./components/MonthOverMonth.jsx";
 import Budgets from "./components/Budgets.jsx";
@@ -296,6 +298,7 @@ export default function BankStatementAnalyzer() {
 
   /* ----- derived data ----- */
   const invest = useMemo(() => (txns ? analyzeInvestments(txns, { rules }) : null), [txns, rules]);
+  const autoDebits = useMemo(() => (txns ? detectAutoDebits(txns, invest ? invest.classes : undefined) : []), [txns, invest]);
   const salaryTotal = useMemo(() => (txns ? Object.values(analyzeSalary(txns).months).reduce((s, m) => s + m.salary, 0) : 0), [txns]);
   const cards = useMemo(() => (txns ? analyzeCards(txns, { rules, prefs: cardPrefs, salaryTotal }) : null), [txns, rules, cardPrefs, salaryTotal]);
   const bankCardId = useMemo(() => (cards ? bankCardIdOf(cards) : () => null), [cards]);
@@ -501,6 +504,7 @@ export default function BankStatementAnalyzer() {
             {stats.subscriptions.length > 0
               ? <Subscriptions items={stats.subscriptions} fmt={fmt} dateFmt={dateFmtFull} />
               : stats.repeatPayments.length > 0 && <RepeatPayments items={stats.repeatPayments} fmt={fmt} />}
+            {autoDebits.length > 0 && <AutoDebits list={autoDebits} summary={summarizeAutoDebits(autoDebits)} fmt={fmt} dfmt={dfmt} />}
             {invest && invest.classes.size > 0 && <Investments analysis={invest} fmt={fmt} mfmt={mfmt} platformFilter={platformFilter} setPlatformFilter={setPlatformFilter} onConfirm={confirmInvestment} />}
             <IncomePie data={stats.creditData} catFilter={catFilter} setCatFilter={setCatFilter} fmt={fmt} />
             {stats.balanceSeries.length > 1 && <BalanceChart data={stats.balanceSeries} fmt={fmt} />}

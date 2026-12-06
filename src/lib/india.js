@@ -25,7 +25,7 @@ export function upiKind(t) {
 }
 
 /* ---------- NACH / auto-debit ---------- */
-const NACH_RE = /(?:^|[^a-z])(?:nach|ach\s?d|ecs|mandate|si-|standing instruction)/i;
+const NACH_RE = /(?:^|[^a-z])(?:nach|ach\s?d|ecs|mandate|si-|standing instruction|autopay)/i;
 export const isNach = (desc) => NACH_RE.test(String(desc || ""));
 
 const INSURANCE_KEYS = ["insurance", "lic", "premium", "hdfc life", "sbi life", "max life", "icici pru", "icici prudential", "tata aia", "bajaj allianz", "kotak life", "star health", "care health", "niva bupa", "hdfc ergo", "icici lombard", "aditya birla sun life"];
