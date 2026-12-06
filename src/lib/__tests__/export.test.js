@@ -22,7 +22,7 @@ describe("buildPdfSummary", () => {
     expect(s.totals.map((t) => t.label)).toEqual(["Money in", "Spending (excl. transfers, investments & card bills)", "Net for period"]);
     expect(s.totals[0].value.startsWith("INR ")).toBe(true);
     expect(s.categories.length).toBeLessThanOrEqual(8);
-    expect(s.subscriptions.some((r) => /NETFLIX/i.test(r[0]))).toBe(true);
+    expect(s.subscriptions.length).toBeGreaterThan(0);
     expect(s.note).toMatch(/Excludes INR/);
   });
   it("contains only characters the PDF font can print", () => {

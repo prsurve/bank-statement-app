@@ -57,6 +57,10 @@ export function sampleTxns() {
   dr(10, 12, upi("ZERODHA BROKING", "OKAXIS", "ipo asba mandate"), 15000);
   cr(10, 17, "UPI/CR/7001/ZERODHA BROKING/OKAXIS/ipo refund unblock", 15000);
   cr(11, 14, "ACH C- NIPPON INDIA MF-IDCW DIVIDEND", 420);
+  // credit card bills: an HDFC card paid by netbanking (no payment found in November), an ICICI autopay that jumps in November, a CRED cashback
+  dr(8, 20, "BILLDESK HDFC BANK CREDIT CARD XX1234", 9200); dr(9, 20, "BILLDESK HDFC BANK CREDIT CARD XX1234", 11500); dr(10, 21, "BILLDESK HDFC BANK CREDIT CARD XX1234", 10800);
+  for (const [m, a] of [[8, 3200], [9, 3100], [10, 3400], [11, 6900]]) dr(m, 15, "ACH D- ICICI BANK CREDIT CARD AUTOPAY XX9999", a);
+  cr(10, 25, "CRED CASHBACK REWARD", 180);
   // tax-saving items
   dr(8, 20, upi("PPF SBI", "OKSBI"), 5000);
   dr(9, 15, "ACH D- STAR HEALTH INSURANCE", 18200);

@@ -4,6 +4,7 @@ import { detectSubscriptions } from "./subscriptions.js";
 import { festivalsInMonth } from "./festivals-in.js";
 import * as IN from "./india.js";
 import { analyzeInvestments, sipEvents, largeBrokerWithdrawals } from "./invest-in.js";
+import { analyzeCards, cardEvents } from "./cards-in.js";
 
 /* Month-to-month comparison for Indian bank statements. Pure functions only.
    Amounts are rupees; periods are plain objects from groupByMonth / groupByQuarter / groupByFY. */
@@ -191,7 +192,7 @@ function topPayees(list, n = 5) {
   return [...by.values()].sort((x, y) => y.total - x.total).slice(0, n);
 }
 export function upiBreakdown(txns) {
-  const debits = txns.filter((t) => t.type === "debit");
+  const debits = txns.filter((t) => t.type === "debit" && t.category !== "Reversed" && t.category !== "Moved between your accounts/wallets");
   const pack = (kind) => {
     const list = debits.filter((t) => IN.upiKind(t) === kind);
     const total = list.reduce((s, t) => s + t.amount, 0);
@@ -300,8 +301,9 @@ export function nachChanges(allTxns, prev, period) {
 
 /* ================= spending helpers ================= */
 /** x = { cards, invest }: leave credit card bills / investments out of spending. */
-const countsAsSpend = (t, x) => t.type === "debit" && !(x.cards && IN.isCardBill(t)) && !(x.invest && t.category === "Investments");
-const countsAsIncome = (t, x) => t.type === "credit" && !(x.invest && t.category === "Investment Returns");
+const NEUTRAL = new Set(["Reversed", "Moved between your accounts/wallets"]); // neither spent nor earned
+const countsAsSpend = (t, x) => t.type === "debit" && !NEUTRAL.has(t.category) && !(x.cards && IN.isCardBill(t)) && !(x.invest && t.category === "Investments");
+const countsAsIncome = (t, x) => t.type === "credit" && !NEUTRAL.has(t.category) && !(x.invest && t.category === "Investment Returns");
 const spendX = (o) => ({ cards: o.excludeCardBills, invest: o.excludeInvestments });
 const sum = (list) => list.reduce((s, t) => s + t.amount, 0);
 
@@ -359,7 +361,7 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
       const aEnd = new Date(a.year, a.month + 1, 0);
       const bKeys = new Set(b.txns.filter(isDebit).map((t) => normalizeMerchant(t.merchant)));
       for (const s of detectSubscriptions(all.filter((t) => t.date <= aEnd))) {
-        if (s.cadence !== "monthly" || monthKey(s.last) !== a.key || bKeys.has(s.key) || nachKeys.has(s.key)) continue;
+        if (s.cadence !== "monthly" || monthKey(s.last) !== a.key || bKeys.has(s.key) || nachKeys.has(s.key) || s.category === "Credit Card Bill") continue; // card bills have their own insights
         if (IN.isSip(s.name)) continue;
         add("stopped", `${shortName({ merchant: s.name })} stopped: no ${fmtINR(s.typical)} charge in ${b.label} (it ran ${s.count} months).`, s.typical);
       }
@@ -394,6 +396,14 @@ function buildInsights({ a, b, all, opts, cats, totalsB }) {
       else if (e.kind === "stopped-sip") add("stopped-sip", `${nm} SIP of ${amt} looks stopped (missed since ${e.sip.stoppedSince}).`, e.sip.amount);
     }
     for (const w of largeBrokerWithdrawals(opts.invest, b.key)) add("broker-withdrawal", `Large broker withdrawal: ${fmtINR(w.txn.amount)} from ${w.platform ? w.platform.name : "a broker"}.`, w.txn.amount);
+    // credit cards: bill jumps, missed or bounced payments, minimum-due payments, new cards
+    for (const e of cardEvents(opts.cards.cards, b.key)) {
+      if (e.kind === "card-jump") add("card-jump", `Card bills of ${fmtINR(e.total)} in ${b.label} are ${(((e.total - e.avg) / e.avg) * 100).toFixed(0)}% above your ${e.months}-month average (${fmtINR(e.avg)}).`, e.total - e.avg);
+      else if (e.kind === "card-missed" && !endsEarly) add("card-missed", `No payment found for ${e.card.name} in ${b.label} (usually paid around the ${e.card.usualDay}th).`, e.card.average);
+      else if (e.kind === "card-bounced") add("card-bounced", `${e.card.name} payment of ${fmtINR(e.bounce.amount)} bounced${e.bounce.charge ? ` (return charge ${fmtINR(e.bounce.charge)})` : ""}.`, e.bounce.amount + e.bounce.charge);
+      else if (e.kind === "card-min-due") add("card-min-due", `${e.card.name}: minimum-due style payments, so interest may be building up.`, e.card.average);
+      else if (e.kind === "card-new") add("card-new", `New card detected: ${e.card.name}, first bill payment in ${b.label}.`, e.card.average || 1);
+    }
     // NACH mandates (SIP mandates are reported by the SIP insights above)
     for (const m of nach.started.filter((x) => x.cls !== "SIP")) add("nach-new", `New ${m.cls === "EMI" ? "EMI" : m.cls + " auto-debit"} mandate: ${shortName({ merchant: m.name })}, ${fmtINR(m.amount)} a month, first seen in ${b.label}.`, m.amount);
     for (const m of nach.stopped.filter((x) => x.cls !== "SIP")) add("nach-closed", `${m.cls === "EMI" ? "EMI" : m.cls + " auto-debit"} mandate ended: ${shortName({ merchant: m.name })} (${fmtINR(m.amount)} a month).`, m.amount);
@@ -441,6 +451,7 @@ export function compareMonths(a, b, opts = {}) {
   const o = { excludeCardBills: true, excludeInvestments: true, alignSalary: true, ...opts };
   const all = o.all || [...a.txns, ...b.txns];
   o.invest = o.invest || analyzeInvestments(all);
+  o.cards = o.cards || analyzeCards(all);
   o.salary = o.salary || analyzeSalary(all, { align: o.alignSalary });
   const ta = totalsOf(a, spendX(o), o.salary), tb = totalsOf(b, spendX(o), o.salary);
   const totals = {
@@ -473,6 +484,10 @@ export function compareMonths(a, b, opts = {}) {
     nach: a.kind === "month" && b.kind === "month" ? nachChanges(all, a, b) : { started: [], stopped: [] },
     utilities: utilityComparison(all, b),
     rent: detectRent(all),
+    cards: o.cards.cards.map((c) => {
+      const inP = (p) => c.payments.filter((t) => p.monthKeys.includes(monthKey(t.date))).reduce((s, t) => s + t.amount, 0);
+      return { id: c.id, name: c.name, a: inP(a), b: inP(b), flags: c.flags };
+    }).filter((c) => c.a || c.b),
     salary: { a: salaryForPeriod(o.salary, a), b: salaryForPeriod(o.salary, b), bonusB: bonusForPeriod(o.salary, b), aligned: o.alignSalary },
   };
   return {

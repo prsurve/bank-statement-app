@@ -1,18 +1,7 @@
 import { categorize } from "./categories.js";
 import { detectCurrency } from "./currency.js";
-
-/* ---------- merchant name guess (for UPI-style narrations) ---------- */
-export function merchantOf(desc) {
-  if (!desc) return "Unknown";
-  const parts = desc.split(/[\/|@\-]+/).map((s) => s.trim()).filter(Boolean);
-  const junk = /^(upi|imps|neft|rtgs|mmt|p2p|p2m|cr|dr|payment|pay|to|from|ref|txn|utr|okaxis|okhdfcbank|oksbi|okicici|ybl|paytm|apl|axl|ibl|ach|wire|swift|sepa|eft|zelle|venmo|paypal|cashapp)$/i;
-  let best = "";
-  for (const p of parts) {
-    const clean = p.replace(/[0-9]/g, "").trim();
-    if (clean.length > best.length && !junk.test(clean) && /[a-zA-Z]{3,}/.test(clean)) best = clean;
-  }
-  return (best || desc).slice(0, 28);
-}
+import { merchantOf } from "./merchant.js";
+export { merchantOf };
 
 /* ---------- parsing helpers ---------- */
 export const H = {

@@ -1,5 +1,6 @@
 import { compileKeys, categorize, CATS } from "./categories.js";
 import { isSipNarration, fundHouseName } from "./invest-in.js";
+import { parseUpi } from "./upi-in.js";
 
 /* Keyword / regex sets for Indian bank narrations. Everything is word-boundary
    matched (via compileKeys), never a substring match. */
@@ -18,6 +19,8 @@ const MERCHANT_CATS = new Set(CATS.map((c) => c.name).filter((n) => !["Transfers
 export function upiKind(t) {
   const desc = t.desc || "";
   if (!isUpi(desc)) return null;
+  const u = parseUpi(desc); // UPI-<payee>-<id> narrations are read by shape; anything else falls back to the keyword guess below
+  if (u) return u.kind === "person" ? "P2P" : "P2M";
   if (has(P2M_MARKER_RE, desc) || MERCHANT_CATS.has(t.category)) return "P2M";
   const payee = String(t.merchant || "").trim();
   if (/^[A-Za-z]{2,}(?: [A-Za-z]{1,}){0,2}$/.test(payee)) return "P2P"; // 1-3 plain words: a person's name
@@ -25,7 +28,7 @@ export function upiKind(t) {
 }
 
 /* ---------- NACH / auto-debit ---------- */
-const NACH_RE = /(?:^|[^a-z])(?:nach|ach\s?d|ecs|mandate|si-|standing instruction)/i;
+const NACH_RE = /(?:^|[^a-z])(?:nach|ach\s?d|ecs|mandate|si-|standing instruction|autopay)/i;
 export const isNach = (desc) => NACH_RE.test(String(desc || ""));
 
 const INSURANCE_KEYS = ["insurance", "lic", "premium", "hdfc life", "sbi life", "max life", "icici pru", "icici prudential", "tata aia", "bajaj allianz", "kotak life", "star health", "care health", "niva bupa", "hdfc ergo", "icici lombard", "aditya birla sun life"];
@@ -49,7 +52,7 @@ const BOUNCE_RE = compileKeys(["return", "returned", "rtn", "rev", "reversal", "
 export const isBounce = (desc) => has(BOUNCE_RE, desc);
 
 /* ---------- credit card bills ---------- */
-export const isCardBill = (t) => t.category === "Credit Card Bill" || categorize(t.desc, false) === "Credit Card Bill";
+export const isCardBill = (t) => t.category === "Credit Card Bill";
 
 /* ---------- utilities ---------- */
 const BOARDS = [

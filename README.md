@@ -61,6 +61,22 @@ light/dark theme, and a feedback form.
   stopped), broker cash flow and an IPO tracker. Low-confidence guesses show a "confirm"
   chip that creates a remembered rule. Investment money out is left out of spending and
   investment returns out of income (shown separately), controlled by the same toggles.
+- **Credit card bills (India):** a detector (`src/lib/cards-in.js`) is the single source of truth
+  for the "Credit Card Bill" category. It recognises payments by netbanking, autopay, CRED, UPI
+  apps, BBPS, NEFT/IMPS and Visa/Mastercard direct, names the issuer (25 issuers and their
+  co-brands) and the card's last four digits, and never treats a gateway or app name alone, a
+  debit card fee, a card POS purchase, a CRED RentPay or a loan EMI as a card bill. Each card gets
+  a schedule: monthly payments, usual pay day, missed months, late drift, minimum-due pattern,
+  bounces with their return charge, and cards paid from several accounts. Card bills are kept
+  out of spending by default (toggle "Count card bills as spending"), shown as their own segment
+  of the money-flow bar, and compared with your salary. CRED cashback, issuer refunds and
+  loan-on-card disbursals are "card credits", not income. Low-confidence guesses show an "Is this
+  a card payment?" chip that creates a remembered rule.
+- **Credit card statements (optional):** "+ add credit card statement" reads PDF / CSV / Excel
+  card statements (HDFC, ICICI, SBI Card and Axis line formats, plus a generic fallback), tags
+  them with the card, and checks each statement's total due against the bank-side payments
+  (paid in full / partly paid / not found). "Bank + card spending (deduplicated)" then counts card
+  purchases and leaves those cards' bills out.
 - **Remembered category rules:** change a row's category and choose "Always" to
   apply it to every matching merchant now and on future uploads; manage them
   from the "rules" chip (stored in this browser)
@@ -166,3 +182,20 @@ other("acme_gold", "Acme Gold", "gold", ["acme gold"]),                        /
   and only count when a platform also appears in the narration.
 - Add a test in `src/lib/__tests__/invest-in.test.js`, and a "must not match" case if the
   new name could appear in ordinary words.
+
+## Adding a card issuer
+
+Issuers are data. Add one line to `ISSUERS` in `src/lib/card-issuers-in.js`:
+
+```js
+issuer("acme", "Acme Bank", {
+  brand: ["acme"],                       // the name as it appears in narrations
+  bank: ["acme bank"],                   // full bank-name phrase (enables low-confidence NEFT/IMPS candidates)
+  cardNames: ["acme card", "acme cc"],   // names that are themselves a card-payment marker
+  cobrands: ["shopify acme"],            // co-brand cards that map to this issuer
+}),
+```
+
+UPI handles (`name@acmebank`) and IFSC-like codes are stripped before matching, so they never read as
+an issuer. Add a test in `src/lib/__tests__/cards-in.test.js`, including a "must not match" case if
+the name is also an everyday word.
